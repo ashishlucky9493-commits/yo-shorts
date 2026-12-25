@@ -310,6 +310,16 @@ void showNowPlayingSheet(BuildContext context, AppState state) {
                   const SizedBox(width: 12),
                   GestureDetector(
                     onTap: () async {
+                      if (!song.canDownload) {
+                        ScaffoldMessenger.of(ctx).showSnackBar(
+                          const SnackBar(
+                            content: Text(
+                              'This artist enabled full streaming only — offline download is disabled.',
+                            ),
+                          ),
+                        );
+                        return;
+                      }
                       if (isDownloaded) {
                         ScaffoldMessenger.of(ctx).showSnackBar(
                           const SnackBar(

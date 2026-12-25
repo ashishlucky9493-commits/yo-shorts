@@ -4,46 +4,93 @@ class SeedCatalog {
   static const List<ShortVideo> shorts = [
     ShortVideo(
       id: 'ia_agent327',
-      title: 'Agent 327: Barbershop Ambush',
+      title: 'Agent 327: Barbershop Fight Scene',
       creator: '@blenderstudio',
-      category: 'Action',
+      category: 'Fighting',
       description:
-          'High-octane spy combat inside a vintage barbershop! Classic stunt choreography in crisp CC-BY animation — zero watermark.',
+          'High-octane martial-arts spy combat inside a vintage barbershop! Crisp 1080p open-cinema stunt choreography — zero watermark.',
       videoUrl:
           'https://archive.org/download/agent-327-operation-barbershop/Agent%20327%20Operation%20Barbershop.ia.mp4',
+      qualities: [
+        VideoQualityOption(
+          label: '1080p',
+          height: 1080,
+          url:
+              'https://archive.org/download/agent-327-operation-barbershop/Agent%20327%20Operation%20Barbershop.mp4',
+          approxBytes: 47500000,
+        ),
+        VideoQualityOption(
+          label: '720p',
+          height: 720,
+          url:
+              'https://archive.org/download/agent-327-operation-barbershop/Agent%20327%20Operation%20Barbershop.ia.mp4',
+          approxBytes: 47500000,
+        ),
+      ],
       thumbnailUrl:
           'https://archive.org/services/img/agent-327-operation-barbershop',
-      license: 'CC-BY • No Watermark',
+      license: 'CC-BY • 1080p No WM',
       likes: 128400,
       views: 1920000,
       durationSeconds: 231,
       approxBytes: 47500000,
     ),
     ShortVideo(
-      id: 'ia_bigbuckbunny',
-      title: 'Big Buck Bunny: Forest Revenge',
-      creator: '@openmovies',
-      category: 'Comedy',
+      id: 'ia_sintel',
+      title: 'Sintel: Sword Fight & Dragon Battle',
+      creator: '@durian_cinema',
+      category: 'Fighting',
       description:
-          'Slapstick animated comedy mayhem as a giant bunny teaches three cheeky woodland pranksters a lesson!',
+          'Intense sword fighting, rooftop chases, and dragon battle action — switch between 1080p HD and 360p Data Saver!',
       videoUrl:
-          'https://archive.org/download/BigBuckBunny_328/BigBuckBunny_512kb.mp4',
-      thumbnailUrl: 'https://archive.org/services/img/BigBuckBunny_328',
-      license: 'CC-BY • No Watermark',
-      likes: 94200,
-      views: 1450000,
-      durationSeconds: 596,
-      approxBytes: 43300000,
+          'https://archive.org/download/Sintel/sintel-2048-stereo_512kb.mp4',
+      qualities: [
+        VideoQualityOption(
+          label: '1080p',
+          height: 1080,
+          url: 'https://archive.org/download/Sintel/sintel-2048-stereo.mp4',
+          approxBytes: 282696000,
+        ),
+        VideoQualityOption(
+          label: '360p',
+          height: 360,
+          url:
+              'https://archive.org/download/Sintel/sintel-2048-stereo_512kb.mp4',
+          approxBytes: 77400000,
+        ),
+      ],
+      thumbnailUrl: 'https://archive.org/services/img/Sintel',
+      license: 'CC-BY • Up to 1080p',
+      likes: 112300,
+      views: 1710000,
+      durationSeconds: 888,
+      approxBytes: 77400000,
     ),
     ShortVideo(
       id: 'ia_tears_of_steel',
-      title: 'Tears of Steel: Bridge Showdown',
+      title: 'Tears of Steel: Mech Bridge Fight',
       creator: '@mango_open',
       category: 'Action',
       description:
-          'Live-action sci-fi battle with giant mechs and dramatic rooftop energy blasts. Clean open-cinema master!',
+          'Live-action sci-fi war with giant mechs, futuristic weapons, and explosive combat — zero watermark!',
       videoUrl:
           'https://archive.org/download/Tears-of-Steel/tears_of_steel_720p.mp4',
+      qualities: [
+        VideoQualityOption(
+          label: '720p',
+          height: 720,
+          url:
+              'https://archive.org/download/Tears-of-Steel/tears_of_steel_720p.mp4',
+          approxBytes: 76400000,
+        ),
+        VideoQualityOption(
+          label: '480p',
+          height: 480,
+          url:
+              'https://archive.org/download/Tears-of-Steel/tears_of_steel_1080p.mp4',
+          approxBytes: 76100000,
+        ),
+      ],
       thumbnailUrl: 'https://archive.org/services/img/Tears-of-Steel',
       license: 'CC-BY • No Watermark',
       likes: 87600,
@@ -52,36 +99,106 @@ class SeedCatalog {
       approxBytes: 76400000,
     ),
     ShortVideo(
+      id: 'ia_superman_monsters',
+      title: 'Superhero Classic: Mechanical Monsters',
+      creator: '@pd_superheroes',
+      category: 'Fighting',
+      description:
+          'Public-domain classic superhero action! Giant fire-breathing robots invade the city in this high-speed animated battle.',
+      videoUrl:
+          'https://archive.org/download/superman_the_mechanical_monsters/superman_the_mechanical_monsters_512kb.mp4',
+      qualities: [
+        VideoQualityOption(
+          label: '360p',
+          height: 360,
+          url:
+              'https://archive.org/download/superman_the_mechanical_monsters/superman_the_mechanical_monsters_512kb.mp4',
+          approxBytes: 44770000,
+        ),
+      ],
+      thumbnailUrl:
+          'https://archive.org/services/img/superman_the_mechanical_monsters',
+      license: 'Public Domain • Free',
+      likes: 96400,
+      views: 1580000,
+      durationSeconds: 615,
+      approxBytes: 44770000,
+    ),
+    ShortVideo(
+      id: 'ia_superman_quake',
+      title: 'Superhero Classic: Electric Earthquake',
+      creator: '@pd_superheroes',
+      category: 'Action',
+      description:
+          'Epic public-domain superhero showdown against an electric quake super-villain — clean offline download ready!',
+      videoUrl:
+          'https://archive.org/download/superman_electric_earthquake/superman_electric_earthquake_512kb.mp4',
+      qualities: [
+        VideoQualityOption(
+          label: '360p',
+          height: 360,
+          url:
+              'https://archive.org/download/superman_electric_earthquake/superman_electric_earthquake_512kb.mp4',
+          approxBytes: 38060000,
+        ),
+      ],
+      thumbnailUrl:
+          'https://archive.org/services/img/superman_electric_earthquake',
+      license: 'Public Domain • Free',
+      likes: 82100,
+      views: 1120000,
+      durationSeconds: 510,
+      approxBytes: 38060000,
+    ),
+    ShortVideo(
       id: 'ia_caminandes',
-      title: 'Llamigos: Snack Attack Comedy',
+      title: 'Llamigos: 1080p Snack Attack Comedy',
       creator: '@caminandes',
       category: 'Comedy',
       description:
-          'Two hungry rivals battle over the last berry in Patagonia. Pure non-stop visual comedy for everyone!',
+          'True 1080p Full HD slapstick comedy! Two hungry rivals battle over the last berry in Patagonia.',
       videoUrl:
           'https://archive.org/download/CaminandesLlamigos/Caminandes_%20Llamigos-1080p.mp4',
+      qualities: [
+        VideoQualityOption(
+          label: '1080p',
+          height: 1080,
+          url:
+              'https://archive.org/download/CaminandesLlamigos/Caminandes_%20Llamigos-1080p.mp4',
+          approxBytes: 138900000,
+        ),
+      ],
       thumbnailUrl: 'https://archive.org/services/img/CaminandesLlamigos',
-      license: 'CC-BY • No Watermark',
+      license: 'CC-BY • 1080p HD',
       likes: 73900,
       views: 840000,
       durationSeconds: 150,
       approxBytes: 138900000,
     ),
     ShortVideo(
-      id: 'ia_sintel',
-      title: 'Sintel: Dragon Quest Duel',
-      creator: '@durian_cinema',
-      category: 'Action',
+      id: 'ia_bigbuckbunny',
+      title: 'Big Buck Bunny: Forest Revenge Comedy',
+      creator: '@openmovies',
+      category: 'Comedy',
       description:
-          'Epic martial arts, desert storms, and dragon flight in this acclaimed open-source action fantasy short.',
+          'Hilarious slapstick animated comedy as a giant bunny teaches three cheeky woodland pranksters a lesson!',
       videoUrl:
-          'https://archive.org/download/Sintel/sintel-2048-stereo_512kb.mp4',
-      thumbnailUrl: 'https://archive.org/services/img/Sintel',
+          'https://archive.org/download/BigBuckBunny_328/BigBuckBunny_512kb.mp4',
+      qualities: [
+        VideoQualityOption(
+          label: '360p',
+          height: 360,
+          url:
+              'https://archive.org/download/BigBuckBunny_328/BigBuckBunny_512kb.mp4',
+          approxBytes: 43300000,
+        ),
+      ],
+      thumbnailUrl: 'https://archive.org/services/img/BigBuckBunny_328',
       license: 'CC-BY • No Watermark',
-      likes: 112300,
-      views: 1710000,
-      durationSeconds: 888,
-      approxBytes: 77400000,
+      likes: 94200,
+      views: 1450000,
+      durationSeconds: 596,
+      approxBytes: 43300000,
     ),
     ShortVideo(
       id: 'ia_elephants_dream',
@@ -92,6 +209,14 @@ class SeedCatalog {
           'A surreal sprint through a colossal clockwork world. Award-winning open entertainment classic.',
       videoUrl:
           'https://archive.org/download/ElephantsDream/ed_1024_512kb.mp4',
+      qualities: [
+        VideoQualityOption(
+          label: '360p',
+          height: 360,
+          url: 'https://archive.org/download/ElephantsDream/ed_1024_512kb.mp4',
+          approxBytes: 47100000,
+        ),
+      ],
       thumbnailUrl: 'https://archive.org/services/img/ElephantsDream',
       license: 'CC-BY • No Watermark',
       likes: 51800,
@@ -107,6 +232,14 @@ class SeedCatalog {
       description:
           'Timeless silent-era physical comedy & hilarious mishaps — public domain classic ready to download!',
       videoUrl: 'https://archive.org/download/1915bank/1915bank.mp4',
+      qualities: [
+        VideoQualityOption(
+          label: '480p',
+          height: 480,
+          url: 'https://archive.org/download/1915bank/1915bank.mp4',
+          approxBytes: 217900000,
+        ),
+      ],
       thumbnailUrl: 'https://archive.org/services/img/1915bank',
       license: 'Public Domain • Free',
       likes: 64100,
@@ -116,13 +249,22 @@ class SeedCatalog {
     ),
     ShortVideo(
       id: 'demo_butterfly',
-      title: 'Ultra-Quick Test Clip: Wings',
+      title: 'Ultra-Quick Test Clip: Wings (720p)',
       creator: '@yo_samples',
       category: 'Entertainment',
       description:
           'Super-light 2.3 MB HD sample clip — instant streaming & download test for offline playback!',
       videoUrl:
           'https://flutter.github.io/assets-for-api-docs/assets/videos/butterfly.mp4',
+      qualities: [
+        VideoQualityOption(
+          label: '720p',
+          height: 720,
+          url:
+              'https://flutter.github.io/assets-for-api-docs/assets/videos/butterfly.mp4',
+          approxBytes: 2429896,
+        ),
+      ],
       thumbnailUrl: '',
       license: 'Open Sample • 2.3 MB',
       likes: 18500,
@@ -139,6 +281,15 @@ class SeedCatalog {
           'Crisp 1.2 MB instant-load clip for quick offline download verification and smooth looping.',
       videoUrl:
           'https://flutter.github.io/assets-for-api-docs/assets/videos/bee.mp4',
+      qualities: [
+        VideoQualityOption(
+          label: '720p',
+          height: 720,
+          url:
+              'https://flutter.github.io/assets-for-api-docs/assets/videos/bee.mp4',
+          approxBytes: 1293015,
+        ),
+      ],
       thumbnailUrl: '',
       license: 'Open Sample • 1.2 MB',
       likes: 14200,
@@ -158,7 +309,8 @@ class SeedCatalog {
       streamUrl: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3',
       durationSeconds: 372,
       isPreview: false,
-      sourceLabel: 'Free Full MP3',
+      canDownload: true,
+      sourceLabel: 'Full MP3 • 6:12',
       fileBytes: 8945229,
     ),
     SongTrack(
@@ -170,7 +322,8 @@ class SeedCatalog {
       streamUrl: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-2.mp3',
       durationSeconds: 425,
       isPreview: false,
-      sourceLabel: 'Free Full MP3',
+      canDownload: true,
+      sourceLabel: 'Full MP3 • 7:05',
       fileBytes: 10222911,
     ),
     SongTrack(
@@ -182,7 +335,8 @@ class SeedCatalog {
       streamUrl: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-3.mp3',
       durationSeconds: 344,
       isPreview: false,
-      sourceLabel: 'Free Full MP3',
+      canDownload: true,
+      sourceLabel: 'Full MP3 • 5:44',
       fileBytes: 8270000,
     ),
     SongTrack(
@@ -194,7 +348,8 @@ class SeedCatalog {
       streamUrl: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-4.mp3',
       durationSeconds: 302,
       isPreview: false,
-      sourceLabel: 'Free Full MP3',
+      canDownload: true,
+      sourceLabel: 'Full MP3 • 5:02',
       fileBytes: 7240000,
     ),
     SongTrack(
@@ -206,7 +361,8 @@ class SeedCatalog {
       streamUrl: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-8.mp3',
       durationSeconds: 325,
       isPreview: false,
-      sourceLabel: 'Free Full MP3',
+      canDownload: true,
+      sourceLabel: 'Full MP3 • 5:25',
       fileBytes: 7780000,
     ),
     SongTrack(
@@ -218,7 +374,8 @@ class SeedCatalog {
       streamUrl: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-9.mp3',
       durationSeconds: 389,
       isPreview: false,
-      sourceLabel: 'Free Full MP3',
+      canDownload: true,
+      sourceLabel: 'Full MP3 • 6:29',
       fileBytes: 9320000,
     ),
     SongTrack(
@@ -231,7 +388,8 @@ class SeedCatalog {
           'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-10.mp3',
       durationSeconds: 527,
       isPreview: false,
-      sourceLabel: 'Free Full MP3',
+      canDownload: true,
+      sourceLabel: 'Full MP3 • 8:47',
       fileBytes: 12650000,
     ),
     SongTrack(
@@ -244,7 +402,8 @@ class SeedCatalog {
           'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-13.mp3',
       durationSeconds: 472,
       isPreview: false,
-      sourceLabel: 'Free Full MP3',
+      canDownload: true,
+      sourceLabel: 'Full MP3 • 7:52',
       fileBytes: 11340000,
     ),
   ];
@@ -252,17 +411,26 @@ class SeedCatalog {
   static const List<String> shortCategories = [
     'All',
     'Action',
+    'Fighting',
     'Comedy',
     'Entertainment',
     'Stunts',
   ];
 
+  static const List<String> videoQualityPresets = [
+    'Auto',
+    '1080p',
+    '720p',
+    '480p',
+    '360p',
+  ];
+
   static const List<String> musicMoods = [
     'Trending',
-    'Action',
-    'Comedy',
     'Bollywood',
+    'Action',
     'Hip-Hop',
+    'Comedy',
     'Electronic',
     'Lo-Fi',
     'Workout',

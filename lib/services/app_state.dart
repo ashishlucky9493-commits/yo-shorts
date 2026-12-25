@@ -12,12 +12,14 @@ class AppState extends ChangeNotifier {
   static const _likesKey = 'yo_liked_ids_v1';
   static const _savedKey = 'yo_saved_ids_v1';
   static const _customShortsKey = 'yo_custom_shorts_v1';
+  static const _qualityKey = 'yo_video_quality_v1';
 
   final DownloadManager downloads;
   final AudioPlayer audioPlayer = AudioPlayer();
 
   int currentTab = 0;
   String selectedShortCategory = 'All';
+  String preferredQuality = 'Auto'; // Auto, 1080p, 720p, 480p, 360p
   bool isMuted = false;
 
   final Set<String> likedIds = {};
@@ -63,6 +65,7 @@ class AppState extends ChangeNotifier {
     final prefs = await SharedPreferences.getInstance();
     likedIds.addAll(prefs.getStringList(_likesKey) ?? const []);
     savedIds.addAll(prefs.getStringList(_savedKey) ?? const []);
+    preferredQuality = prefs.getString(_qualityKey) ?? 'Auto';
 
     final cRaw = prefs.getString(_customShortsKey);
     if (cRaw != null) {
@@ -108,6 +111,13 @@ class AppState extends ChangeNotifier {
   void setShortCategory(String cat) {
     selectedShortCategory = cat;
     notifyListeners();
+  }
+
+  Future<void> setPreferredQuality(String quality) async {
+    preferredQuality = quality;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_qualityKey, quality);
   }
 
   void toggleMute() {

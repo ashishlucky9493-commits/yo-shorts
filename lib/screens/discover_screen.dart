@@ -104,7 +104,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
               const SizedBox(height: 12),
               Wrap(
                 spacing: 8,
-                children: ['Action', 'Comedy', 'Entertainment', 'Stunts']
+                children: ['Action', 'Fighting', 'Comedy', 'Entertainment', 'Stunts']
                     .map(
                       (c) => ChoiceChip(
                         label: Text(c),
@@ -175,16 +175,17 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
             ),
             const SizedBox(width: 10),
             const Text(
-              'About YO shorts',
+              'About YO shorts v1.1',
               style: TextStyle(fontWeight: FontWeight.w800),
             ),
           ],
         ),
         content: const Text(
-          'YO shorts brings together action clips, comedy shorts, entertainment videos, and music search with offline saving.\n\n'
-          '• Watermark-free playback & downloads for Creative Commons, public-domain (Internet Archive), and your own direct MP4/MP3 links.\n'
-          '• Online song search uses the public iTunes Search API (30s previews) plus full-length Creative Commons MP3s from Internet Archive & SoundHelix.\n'
-          '• Downloads are stored inside the app AND exported to Movies/YO shorts & Music/YO shorts on your phone.',
+          'YO shorts v1.1.0 brings action, fighting, comedy, and entertainment shorts up to 1080p HD plus full-length online music!\n\n'
+          '• Quality Adjuster: Switch video quality (Auto / 1080p / 720p / 480p / 360p) live or pick download quality.\n'
+          '• Fighting & Superhero Shorts: Features public-domain & Creative Commons fight/superhero clips (copyrighted movies like Spider-Man or Avengers are not hosted or scraped).\n'
+          '• Full-Length Songs: Default music search uses Audius open full-length tracks (2–6+ min), plus Internet Archive free CC MP3s and iTunes 30s previews for commercial chart hits.\n'
+          '• Downloads save inside the app and export to Movies/YO shorts & Music/YO shorts.',
           style: TextStyle(fontSize: 13, height: 1.45, color: YoColors.textSecondary),
         ),
         actions: [
@@ -400,7 +401,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                                 borderRadius: BorderRadius.circular(8),
                               ),
                               child: Text(
-                                v.category,
+                                '${v.category} • ${v.maxQualityLabel}',
                                 style: const TextStyle(
                                   fontSize: 10,
                                   fontWeight: FontWeight.w800,

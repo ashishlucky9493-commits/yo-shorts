@@ -119,11 +119,17 @@ class DownloadManager extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<bool> downloadVideo(ShortVideo video, {bool alsoExport = true}) async {
+  Future<bool> downloadVideo(
+    ShortVideo video, {
+    VideoQualityOption? quality,
+    bool alsoExport = true,
+  }) async {
     if (_videos.containsKey(video.id) || _progress.containsKey(video.id)) {
       return true;
     }
 
+    final targetUrl = quality?.url ?? video.videoUrl;
+    final qLabel = quality?.label ?? video.maxQualityLabel;
     final token = CancelToken();
     _tokens[video.id] = token;
     _progress[video.id] = 0.01;
@@ -131,11 +137,11 @@ class DownloadManager extends ChangeNotifier {
 
     try {
       final dir = await _mediaDir('videos');
-      final fileName = _safeName('${video.title}_${video.id}', 'mp4');
+      final fileName = _safeName('${video.title}_${qLabel}_${video.id}', 'mp4');
       final path = '${dir.path}/$fileName';
 
       await _dio.download(
-        video.videoUrl,
+        targetUrl,
         path,
         cancelToken: token,
         onReceiveProgress: (received, total) {

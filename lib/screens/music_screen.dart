@@ -24,14 +24,15 @@ class _MusicScreenState extends State<MusicScreen> {
   final TextEditingController _searchCtrl = TextEditingController();
   List<SongTrack> _results = [];
   bool _loading = false;
-  bool _freeFullMode = false; // false = iTunes live search (30s previews), true = Archive.org Full CC MP3
+  // 0 = Full Songs (Audius 2-6+ min), 1 = Free CC MP3 (Archive.org), 2 = Chart Previews (iTunes 30s)
+  int _sourceMode = 0;
   String _selectedMood = 'Trending';
-  String _lastQuery = 'top hits';
+  String _lastQuery = 'trending';
 
   @override
   void initState() {
     super.initState();
-    _runSearch('trending hits');
+    _runSearch('trending');
   }
 
   @override
@@ -47,7 +48,15 @@ class _MusicScreenState extends State<MusicScreen> {
     });
 
     List<SongTrack> tracks;
-    if (_freeFullMode) {
+    if (_sourceMode == 0) {
+      tracks = await widget.api.searchAudiusFullSongs(query, limit: 25);
+      if (tracks.isEmpty) {
+        tracks = await widget.api.searchFreeFullSongs(query, rows: 10);
+      }
+      if (tracks.isEmpty) {
+        tracks = SeedCatalog.featuredSongs;
+      }
+    } else if (_sourceMode == 1) {
       tracks = await widget.api.searchFreeFullSongs(query, rows: 12);
       if (tracks.isEmpty) {
         tracks = SeedCatalog.featuredSongs;
@@ -101,7 +110,7 @@ class _MusicScreenState extends State<MusicScreen> {
                       ),
                     ),
                     child: const Text(
-                      'OFFLINE READY',
+                      'FULL SONGS',
                       style: TextStyle(
                         fontSize: 9.5,
                         fontWeight: FontWeight.w800,
@@ -121,11 +130,14 @@ class _MusicScreenState extends State<MusicScreen> {
               child: TextField(
                 controller: _searchCtrl,
                 textInputAction: TextInputAction.search,
-                onSubmitted: (val) => _runSearch(val.isEmpty ? 'trending' : val),
+                onSubmitted: (val) =>
+                    _runSearch(val.isEmpty ? 'trending' : val),
                 decoration: InputDecoration(
-                  hintText: _freeFullMode
-                      ? 'Search free full-length CC MP3 songs…'
-                      : 'Search any song, artist, movie soundtrack…',
+                  hintText: _sourceMode == 0
+                      ? 'Search full songs (Bollywood, Action, Pop, Rap)…'
+                      : (_sourceMode == 1
+                          ? 'Search free downloadable CC MP3 songs…'
+                          : 'Search commercial chart hits (30s preview)…'),
                   prefixIcon: const Icon(
                     Icons.search_rounded,
                     color: YoColors.textSecondary,
@@ -149,7 +161,7 @@ class _MusicScreenState extends State<MusicScreen> {
             ),
           ),
 
-          // Mode switch: All Online (iTunes Previews) vs Free Full MP3 (Archive.org)
+          // Source mode selector: Full Songs / Free MP3 / 30s Chart Previews
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -157,12 +169,12 @@ class _MusicScreenState extends State<MusicScreen> {
                 children: [
                   Expanded(
                     child: _ModeChip(
-                      label: 'All Songs (Previews)',
-                      icon: Icons.public_rounded,
-                      selected: !_freeFullMode,
+                      label: 'Full Songs',
+                      icon: Icons.music_note_rounded,
+                      selected: _sourceMode == 0,
                       onTap: () {
-                        if (!_freeFullMode) return;
-                        setState(() => _freeFullMode = false);
+                        if (_sourceMode == 0) return;
+                        setState(() => _sourceMode = 0);
                         _runSearch(
                           _searchCtrl.text.isEmpty
                               ? _lastQuery
@@ -171,15 +183,15 @@ class _MusicScreenState extends State<MusicScreen> {
                       },
                     ),
                   ),
-                  const SizedBox(width: 10),
+                  const SizedBox(width: 8),
                   Expanded(
                     child: _ModeChip(
-                      label: 'Full Free MP3 (CC)',
+                      label: 'Free MP3',
                       icon: Icons.download_for_offline_rounded,
-                      selected: _freeFullMode,
+                      selected: _sourceMode == 1,
                       onTap: () {
-                        if (_freeFullMode) return;
-                        setState(() => _freeFullMode = true);
+                        if (_sourceMode == 1) return;
+                        setState(() => _sourceMode = 1);
                         _runSearch(
                           _searchCtrl.text.isEmpty
                               ? 'electronic music'
@@ -188,7 +200,43 @@ class _MusicScreenState extends State<MusicScreen> {
                       },
                     ),
                   ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: _ModeChip(
+                      label: '30s Hits',
+                      icon: Icons.public_rounded,
+                      selected: _sourceMode == 2,
+                      onTap: () {
+                        if (_sourceMode == 2) return;
+                        setState(() => _sourceMode = 2);
+                        _runSearch(
+                          _searchCtrl.text.isEmpty
+                              ? 'top hits'
+                              : _searchCtrl.text,
+                        );
+                      },
+                    ),
+                  ),
                 ],
+              ),
+            ),
+          ),
+
+          // Small helpful note for commercial hits
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+              child: Text(
+                _sourceMode == 0
+                    ? 'Full-length (2–6+ min) songs via Audius open catalog. Download button is enabled whenever the artist allows offline saving.'
+                    : (_sourceMode == 1
+                        ? 'Full-length public-domain & Creative Commons MP3 songs ready for offline download.'
+                        : 'Commercial chart songs from Apple iTunes are legally limited to 30-second previews.'),
+                style: const TextStyle(
+                  fontSize: 11.2,
+                  color: YoColors.textSecondary,
+                  height: 1.3,
+                ),
               ),
             ),
           ),
@@ -201,7 +249,7 @@ class _MusicScreenState extends State<MusicScreen> {
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
                 scrollDirection: Axis.horizontal,
                 itemCount: SeedCatalog.musicMoods.length,
-                separatorBuilder: (_, __) => const SizedBox(width: 8),
+                separatorBuilder: (_, _) => const SizedBox(width: 8),
                 itemBuilder: (_, i) {
                   final mood = SeedCatalog.musicMoods[i];
                   final selected = _selectedMood == mood;
@@ -212,7 +260,7 @@ class _MusicScreenState extends State<MusicScreen> {
                         _searchCtrl.text = mood == 'Trending' ? '' : mood;
                       });
                       _runSearch(
-                        mood == 'Trending' ? 'popular hits' : '$mood music',
+                        mood == 'Trending' ? 'trending' : mood,
                       );
                     },
                     child: AnimatedContainer(
@@ -254,7 +302,7 @@ class _MusicScreenState extends State<MusicScreen> {
               child: Row(
                 children: [
                   Text(
-                    'Full-Length Free Downloads',
+                    'Full-Length Offline Downloads',
                     style: TextStyle(
                       fontSize: 17,
                       fontWeight: FontWeight.w800,
@@ -273,7 +321,7 @@ class _MusicScreenState extends State<MusicScreen> {
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 scrollDirection: Axis.horizontal,
                 itemCount: SeedCatalog.featuredSongs.length,
-                separatorBuilder: (_, __) => const SizedBox(width: 12),
+                separatorBuilder: (_, _) => const SizedBox(width: 12),
                 itemBuilder: (_, i) {
                   final track = SeedCatalog.featuredSongs[i];
                   final isCurrent = widget.state.currentSong?.id == track.id;
@@ -285,7 +333,7 @@ class _MusicScreenState extends State<MusicScreen> {
                       newQueue: SeedCatalog.featuredSongs,
                     ),
                     child: Container(
-                      width: 138,
+                      width: 142,
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
                         gradient: LinearGradient(
@@ -346,7 +394,8 @@ class _MusicScreenState extends State<MusicScreen> {
                             '${track.genre} • ${formatDuration(Duration(seconds: track.durationSeconds))}',
                             style: const TextStyle(
                               fontSize: 11,
-                              color: YoColors.textSecondary,
+                              color: YoColors.emerald,
+                              fontWeight: FontWeight.w700,
                             ),
                           ),
                         ],
@@ -366,9 +415,11 @@ class _MusicScreenState extends State<MusicScreen> {
                 children: [
                   Expanded(
                     child: Text(
-                      _freeFullMode
-                          ? 'Free CC MP3 Results'
-                          : 'Online Song Results',
+                      _sourceMode == 0
+                          ? 'Full-Length Song Results'
+                          : (_sourceMode == 1
+                              ? 'Free CC MP3 Results'
+                              : 'Chart Previews (30s)'),
                       style: const TextStyle(
                         fontSize: 17,
                         fontWeight: FontWeight.w800,
@@ -448,7 +499,7 @@ class _ModeChip extends StatelessWidget {
       onTap: onTap,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 180),
-        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 10),
+        padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 6),
         decoration: BoxDecoration(
           color: selected
               ? YoColors.primary.withValues(alpha: 0.16)
@@ -463,17 +514,17 @@ class _ModeChip extends StatelessWidget {
           children: [
             Icon(
               icon,
-              size: 16,
+              size: 14,
               color: selected ? YoColors.primary : YoColors.textSecondary,
             ),
-            const SizedBox(width: 6),
+            const SizedBox(width: 4),
             Flexible(
               child: Text(
                 label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontSize: 12,
+                  fontSize: 11.5,
                   fontWeight: FontWeight.w700,
                   color: selected ? Colors.white : YoColors.textSecondary,
                 ),
@@ -559,7 +610,9 @@ class _SongRow extends StatelessWidget {
               decoration: BoxDecoration(
                 color: track.isPreview
                     ? YoColors.secondary.withValues(alpha: 0.16)
-                    : YoColors.emerald.withValues(alpha: 0.16),
+                    : (track.canDownload
+                        ? YoColors.emerald.withValues(alpha: 0.16)
+                        : YoColors.violet.withValues(alpha: 0.18)),
                 borderRadius: BorderRadius.circular(6),
               ),
               child: Text(
@@ -569,70 +622,90 @@ class _SongRow extends StatelessWidget {
                   fontWeight: FontWeight.w800,
                   color: track.isPreview
                       ? YoColors.secondary
-                      : YoColors.emerald,
+                      : (track.canDownload
+                          ? YoColors.emerald
+                          : YoColors.cyan),
                 ),
               ),
             ),
           ],
         ),
       ),
-      trailing: GestureDetector(
-        onTap: () async {
-          if (isDl) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                content: Text('Saved in Downloads for offline listening!'),
-              ),
-            );
-            return;
-          }
-          if (isDling) {
-            state.downloads.cancelDownload(track.id);
-            return;
-          }
-          final ok = await state.downloads.downloadSong(track);
-          if (context.mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text(
-                  ok
-                      ? 'Saved "${track.title}" to Downloads & Music/YO shorts!'
-                      : 'Could not download this song.',
-                ),
-              ),
-            );
-          }
-        },
-        child: Container(
-          width: 40,
-          height: 40,
-          decoration: BoxDecoration(
-            color: isDl
-                ? YoColors.emerald.withValues(alpha: 0.16)
-                : YoColors.surfaceElevated,
-            shape: BoxShape.circle,
-            border: Border.all(
-              color: isDl ? YoColors.emerald : YoColors.border,
-            ),
-          ),
-          child: isDling
-              ? Padding(
-                  padding: const EdgeInsets.all(9),
-                  child: CircularProgressIndicator(
-                    value: progress,
-                    strokeWidth: 2.5,
-                    color: YoColors.primary,
+      trailing: track.canDownload
+          ? GestureDetector(
+              onTap: () async {
+                if (isDl) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('Saved in Downloads for offline listening!'),
+                    ),
+                  );
+                  return;
+                }
+                if (isDling) {
+                  state.downloads.cancelDownload(track.id);
+                  return;
+                }
+                final ok = await state.downloads.downloadSong(track);
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        ok
+                            ? 'Saved "${track.title}" to Downloads & Music/YO shorts!'
+                            : 'Could not download this song.',
+                      ),
+                    ),
+                  );
+                }
+              },
+              child: Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: isDl
+                      ? YoColors.emerald.withValues(alpha: 0.16)
+                      : YoColors.surfaceElevated,
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: isDl ? YoColors.emerald : YoColors.border,
                   ),
-                )
-              : Icon(
-                  isDl
-                      ? Icons.offline_pin_rounded
-                      : Icons.download_rounded,
-                  size: 20,
-                  color: isDl ? YoColors.emerald : Colors.white,
                 ),
-        ),
-      ),
+                child: isDling
+                    ? Padding(
+                        padding: const EdgeInsets.all(9),
+                        child: CircularProgressIndicator(
+                          value: progress,
+                          strokeWidth: 2.5,
+                          color: YoColors.primary,
+                        ),
+                      )
+                    : Icon(
+                        isDl
+                            ? Icons.offline_pin_rounded
+                            : Icons.download_rounded,
+                        size: 20,
+                        color: isDl ? YoColors.emerald : Colors.white,
+                      ),
+              ),
+            )
+          : Tooltip(
+              message: 'Stream only — artist disabled offline download',
+              child: Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: YoColors.surface,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: YoColors.border),
+                ),
+                child: const Icon(
+                  Icons.headphones_rounded,
+                  size: 18,
+                  color: YoColors.textMuted,
+                ),
+              ),
+            ),
     );
   }
 }
