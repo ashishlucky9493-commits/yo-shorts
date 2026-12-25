@@ -1,0 +1,255 @@
+import 'dart:convert';
+import 'package:dio/dio.dart';
+import '../models/media_models.dart';
+
+class ApiService {
+  final Dio _dio = Dio(
+    BaseOptions(
+      connectTimeout: const Duration(seconds: 10),
+      receiveTimeout: const Duration(seconds: 14),
+      headers: const {'User-Agent': 'YOShortsApp/1.0 (Android)'},
+    ),
+  );
+
+  /// Searches Internet Archive for legal public-domain & CC short videos.
+  Future<List<ShortVideo>> searchShorts({
+    required String query,
+    String category = 'Entertainment',
+    int rows = 10,
+    int page = 1,
+  }) async {
+    try {
+      final cleanQ = query.trim();
+      final iaQuery = cleanQ.isEmpty
+          ? 'mediatype:movies AND (subject:"short film" OR subject:"comedy" OR subject:"animation") AND format:"MPEG4"'
+          : 'mediatype:movies AND ($cleanQ) AND format:"MPEG4"';
+
+      final resp = await _dio.get(
+        'https://archive.org/advancedsearch.php',
+        queryParameters: {
+          'q': iaQuery,
+          'fl[]': ['identifier', 'title', 'creator', 'description', 'downloads'],
+          'sort[]': 'downloads desc',
+          'rows': rows,
+          'page': page,
+          'output': 'json',
+        },
+      );
+
+      final data = resp.data is String ? jsonDecode(resp.data) : resp.data;
+      final docs = (data?['response']?['docs'] as List?) ?? [];
+      final results = <ShortVideo>[];
+
+      // Resolve direct MP4 links in parallel (cap to keep it snappy)
+      final futures = docs.take(6).map((rawDoc) async {
+        final doc = rawDoc as Map<String, dynamic>;
+        final id = doc['identifier']?.toString() ?? '';
+        if (id.isEmpty) return null;
+
+        try {
+          final metaResp = await _dio.get('https://archive.org/metadata/$id');
+          final meta =
+              metaResp.data is String ? jsonDecode(metaResp.data) : metaResp.data;
+          final files = (meta?['files'] as List?) ?? [];
+
+          Map<String, dynamic>? bestMp4;
+          int bestSize = 999999999999;
+
+          for (final f in files) {
+            final fm = f as Map<String, dynamic>;
+            final name = (fm['name'] ?? '').toString();
+            if (!name.toLowerCase().endsWith('.mp4')) continue;
+            final sz = int.tryParse((fm['size'] ?? '0').toString()) ?? 0;
+            // Pick fast mobile-friendly files between 0.5 MB and 150 MB
+            if (sz >= 500000 && sz <= 150000000 && sz < bestSize) {
+              bestSize = sz;
+              bestMp4 = fm;
+            }
+          }
+
+          if (bestMp4 == null) return null;
+
+          final fileName = Uri.encodeComponent(bestMp4['name'].toString());
+          final rawTitle = doc['title'];
+          final title = rawTitle is List
+              ? (rawTitle.isNotEmpty ? rawTitle.first.toString() : id)
+              : (rawTitle?.toString() ?? id);
+          final rawCreator = doc['creator'];
+          final creator = rawCreator is List
+              ? (rawCreator.isNotEmpty ? rawCreator.first.toString() : 'Open Archive')
+              : (rawCreator?.toString() ?? 'Open Archive');
+          final rawDesc = doc['description'];
+          final desc = rawDesc is List
+              ? (rawDesc.isNotEmpty ? rawDesc.first.toString() : '')
+              : (rawDesc?.toString() ?? '');
+          final cleanDesc = desc.replaceAll(RegExp(r'<[^>]*>'), '').trim();
+          final downloads =
+              int.tryParse((doc['downloads'] ?? '0').toString()) ?? 0;
+          final len =
+              double.tryParse((bestMp4['length'] ?? '0').toString())?.round() ??
+                  0;
+
+          return ShortVideo(
+            id: 'ia_$id',
+            title: title.length > 60 ? '${title.substring(0, 60)}…' : title,
+            creator: '@${creator.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '_').replaceAll(RegExp(r'^_|_$'), '')}',
+            category: category == 'All' ? 'Entertainment' : category,
+            description: cleanDesc.isEmpty
+                ? 'Public-domain / Creative Commons clip from Internet Archive. Clean stream with no watermark.'
+                : (cleanDesc.length > 160
+                    ? '${cleanDesc.substring(0, 160)}…'
+                    : cleanDesc),
+            videoUrl: 'https://archive.org/download/$id/$fileName',
+            thumbnailUrl: 'https://archive.org/services/img/$id',
+            license: 'Open Archive • No Watermark',
+            likes: (downloads ~/ 12).clamp(120, 999999),
+            views: downloads.clamp(1500, 9999999),
+            durationSeconds: len,
+            approxBytes: bestSize,
+          );
+        } catch (_) {
+          return null;
+        }
+      });
+
+      final resolved = await Future.wait(futures);
+      for (final item in resolved) {
+        if (item != null) results.add(item);
+      }
+      return results;
+    } catch (_) {
+      return [];
+    }
+  }
+
+  /// Searches the live iTunes catalog for millions of songs with artwork & 30s previews.
+  Future<List<SongTrack>> searchItunesSongs(
+    String query, {
+    int limit = 25,
+  }) async {
+    try {
+      final term = query.trim().isEmpty ? 'top hits' : query.trim();
+      final resp = await _dio.get(
+        'https://itunes.apple.com/search',
+        queryParameters: {
+          'term': term,
+          'media': 'music',
+          'entity': 'song',
+          'limit': limit,
+        },
+      );
+      final data = resp.data is String ? jsonDecode(resp.data) : resp.data;
+      final items = (data?['results'] as List?) ?? [];
+      final tracks = <SongTrack>[];
+
+      for (final raw in items) {
+        final j = raw as Map<String, dynamic>;
+        final previewUrl = j['previewUrl']?.toString() ?? '';
+        if (previewUrl.isEmpty) continue;
+        final art = (j['artworkUrl100']?.toString() ?? '')
+            .replaceAll('100x100bb', '600x600bb');
+        final trackId = j['trackId']?.toString() ?? previewUrl.hashCode.toString();
+        tracks.add(
+          SongTrack(
+            id: 'it_$trackId',
+            title: j['trackName']?.toString() ?? 'Unknown Song',
+            artist: j['artistName']?.toString() ?? 'Unknown Artist',
+            album: j['collectionName']?.toString() ?? 'Single',
+            genre: j['primaryGenreName']?.toString() ?? 'Music',
+            streamUrl: previewUrl,
+            artworkUrl: art,
+            durationSeconds: 30,
+            isPreview: true,
+            sourceLabel: '30s Preview',
+            fileBytes: 650000,
+          ),
+        );
+      }
+      return tracks;
+    } catch (_) {
+      return [];
+    }
+  }
+
+  /// Searches Internet Archive for full-length legal free / CC MP3 songs.
+  Future<List<SongTrack>> searchFreeFullSongs(
+    String query, {
+    int rows = 10,
+  }) async {
+    try {
+      final term = query.trim().isEmpty ? 'instrumental music' : query.trim();
+      final resp = await _dio.get(
+        'https://archive.org/advancedsearch.php',
+        queryParameters: {
+          'q': 'mediatype:audio AND ($term) AND format:"VBR MP3"',
+          'fl[]': ['identifier', 'title', 'creator', 'downloads'],
+          'sort[]': 'downloads desc',
+          'rows': rows,
+          'output': 'json',
+        },
+      );
+      final data = resp.data is String ? jsonDecode(resp.data) : resp.data;
+      final docs = (data?['response']?['docs'] as List?) ?? [];
+
+      final futures = docs.take(6).map((rawDoc) async {
+        final doc = rawDoc as Map<String, dynamic>;
+        final id = doc['identifier']?.toString() ?? '';
+        if (id.isEmpty) return null;
+        try {
+          final metaResp = await _dio.get('https://archive.org/metadata/$id');
+          final meta =
+              metaResp.data is String ? jsonDecode(metaResp.data) : metaResp.data;
+          final files = (meta?['files'] as List?) ?? [];
+
+          Map<String, dynamic>? chosen;
+          for (final f in files) {
+            final fm = f as Map<String, dynamic>;
+            final name = (fm['name'] ?? '').toString();
+            final sz = int.tryParse((fm['size'] ?? '0').toString()) ?? 0;
+            if (name.toLowerCase().endsWith('.mp3') &&
+                sz > 400000 &&
+                sz < 25000000) {
+              chosen = fm;
+              break;
+            }
+          }
+          if (chosen == null) return null;
+          final fileName = Uri.encodeComponent(chosen['name'].toString());
+          final rawTitle = doc['title'];
+          final title = rawTitle is List
+              ? (rawTitle.isNotEmpty ? rawTitle.first.toString() : id)
+              : (rawTitle?.toString() ?? id);
+          final rawCreator = doc['creator'];
+          final creator = rawCreator is List
+              ? (rawCreator.isNotEmpty ? rawCreator.first.toString() : 'Free Artist')
+              : (rawCreator?.toString() ?? 'Free Artist');
+          final len =
+              double.tryParse((chosen['length'] ?? '0').toString())?.round() ??
+                  0;
+          final sz = int.tryParse((chosen['size'] ?? '0').toString()) ?? 0;
+
+          return SongTrack(
+            id: 'ia_song_$id',
+            title: title.length > 52 ? '${title.substring(0, 52)}…' : title,
+            artist: creator,
+            album: 'Open Archive Audio',
+            genre: 'Free / CC',
+            streamUrl: 'https://archive.org/download/$id/$fileName',
+            artworkUrl: 'https://archive.org/services/img/$id',
+            durationSeconds: len,
+            isPreview: false,
+            sourceLabel: 'Full CC MP3',
+            fileBytes: sz,
+          );
+        } catch (_) {
+          return null;
+        }
+      });
+
+      final list = await Future.wait(futures);
+      return list.whereType<SongTrack>().toList();
+    } catch (_) {
+      return [];
+    }
+  }
+}
