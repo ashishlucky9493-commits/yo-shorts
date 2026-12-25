@@ -1,6 +1,6 @@
 class VideoQualityOption {
   final String label; // e.g., '1080p', '720p', '480p', '360p', '240p'
-  final int height; // numeric height for sorting & smart selection
+  final int height;
   final String url;
   final int approxBytes;
 
@@ -32,8 +32,10 @@ class ShortVideo {
   final String title;
   final String creator;
   final String category; // Action, Fighting, Comedy, Entertainment, Stunts
+  final String language; // English, Hindi, Telugu, Tamil, Spanish, Japanese
   final String description;
   final String videoUrl;
+  final String subtitleUrl; // optional .srt / .vtt URL
   final List<VideoQualityOption> qualities;
   final String thumbnailUrl;
   final String license;
@@ -49,8 +51,10 @@ class ShortVideo {
     required this.title,
     required this.creator,
     required this.category,
+    this.language = 'English',
     required this.description,
     required this.videoUrl,
+    this.subtitleUrl = '',
     this.qualities = const [],
     required this.thumbnailUrl,
     this.license = 'CC / No Watermark',
@@ -74,18 +78,17 @@ class ShortVideo {
     ];
   }
 
-  /// Picks the closest quality option at or below [target] (e.g. '1080p', '720p', '480p', '360p', 'Auto').
   VideoQualityOption pickQuality(String target) {
     final list = List<VideoQualityOption>.from(availableQualities)
       ..sort((a, b) => b.height.compareTo(a.height));
     if (target == 'Auto') {
-      // Prefer 720p/1080p if available for crisp playback
       return list.firstWhere(
         (q) => q.height <= 1080 && q.height >= 720,
         orElse: () => list.first,
       );
     }
-    final wanted = int.tryParse(target.replaceAll(RegExp(r'[^0-9]'), '')) ?? 1080;
+    final wanted =
+        int.tryParse(target.replaceAll(RegExp(r'[^0-9]'), '')) ?? 1080;
     final exact = list.where((q) => q.label == target).toList();
     if (exact.isNotEmpty) return exact.first;
     final atOrBelow = list.where((q) => q.height <= wanted).toList();
@@ -112,8 +115,10 @@ class ShortVideo {
       title: title,
       creator: creator,
       category: category,
+      language: language,
       description: description,
       videoUrl: videoUrl ?? this.videoUrl,
+      subtitleUrl: subtitleUrl,
       qualities: qualities ?? this.qualities,
       thumbnailUrl: thumbnailUrl,
       license: license,
@@ -131,8 +136,10 @@ class ShortVideo {
         'title': title,
         'creator': creator,
         'category': category,
+        'language': language,
         'description': description,
         'videoUrl': videoUrl,
+        'subtitleUrl': subtitleUrl,
         'qualities': qualities.map((e) => e.toJson()).toList(),
         'thumbnailUrl': thumbnailUrl,
         'license': license,
@@ -148,8 +155,10 @@ class ShortVideo {
         title: j['title'] as String? ?? 'Untitled Clip',
         creator: j['creator'] as String? ?? 'Creator',
         category: j['category'] as String? ?? 'Entertainment',
+        language: j['language'] as String? ?? 'English',
         description: j['description'] as String? ?? '',
         videoUrl: j['videoUrl'] as String? ?? '',
+        subtitleUrl: j['subtitleUrl'] as String? ?? '',
         qualities: ((j['qualities'] as List?) ?? const [])
             .map((e) => VideoQualityOption.fromJson(e as Map<String, dynamic>))
             .toList(),
@@ -173,8 +182,8 @@ class SongTrack {
   final String streamUrl;
   final String artworkUrl;
   final int durationSeconds;
-  final bool isPreview; // true = 30s iTunes preview, false = full-length song
-  final bool canDownload; // respects artist download permission
+  final bool isPreview;
+  final bool canDownload;
   final String sourceLabel;
   final bool isLocal;
   final String? localPath;

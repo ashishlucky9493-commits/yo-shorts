@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:math';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../data/seed_catalog.dart';
 import '../models/media_models.dart';
@@ -13,22 +14,30 @@ class AppState extends ChangeNotifier {
   static const _savedKey = 'yo_saved_ids_v1';
   static const _customShortsKey = 'yo_custom_shorts_v1';
   static const _qualityKey = 'yo_video_quality_v1';
+  static const _languageKey = 'yo_video_language_v1';
+  static const _subtitlesKey = 'yo_subtitles_enabled_v1';
+  static const _mediaChannel = MethodChannel('com.yoshorts.app/media');
 
   final DownloadManager downloads;
   final AudioPlayer audioPlayer = AudioPlayer();
 
   int currentTab = 0;
   String selectedShortCategory = 'All';
+  String selectedLanguage = 'All';
   String preferredQuality = 'Auto'; // Auto, 1080p, 720p, 480p, 360p
+  bool subtitlesEnabled = true;
   bool isMuted = false;
+
+  // Fresh shuffled seed ordering generated on every app launch
+  late List<ShortVideo> _shuffledSeeds;
 
   final Set<String> likedIds = {};
   final Set<String> savedIds = {};
   final List<ShortVideo> customShorts = [];
   final List<ShortVideo> extraShorts = [];
 
-  // Optional video to jump to immediately inside Shorts player
   ShortVideo? pendingFocusVideo;
+  int shuffleEpoch = 0;
 
   // Audio player state
   List<SongTrack> queue = List<SongTrack>.from(SeedCatalog.featuredSongs);
@@ -40,11 +49,25 @@ class AppState extends ChangeNotifier {
   Duration audioPosition = Duration.zero;
   Duration audioDuration = Duration.zero;
 
-  AppState({required this.downloads});
+  AppState({required this.downloads}) {
+    _reshuffleSeedsInternal();
+  }
+
+  void _reshuffleSeedsInternal() {
+    _shuffledSeeds = List<ShortVideo>.from(SeedCatalog.shorts)
+      ..shuffle(Random(DateTime.now().microsecondsSinceEpoch));
+  }
+
+  void reshuffleFeed() {
+    _reshuffleSeedsInternal();
+    extraShorts.shuffle(Random(DateTime.now().microsecondsSinceEpoch));
+    shuffleEpoch++;
+    notifyListeners();
+  }
 
   List<ShortVideo> get allShorts {
     final map = <String, ShortVideo>{};
-    for (final v in [...customShorts, ...SeedCatalog.shorts, ...extraShorts]) {
+    for (final v in [...customShorts, ..._shuffledSeeds, ...extraShorts]) {
       final local = downloads.localVideo(v.id);
       map[v.id] = local ?? v;
     }
@@ -52,12 +75,24 @@ class AppState extends ChangeNotifier {
   }
 
   List<ShortVideo> get filteredShorts {
-    final list = allShorts;
-    if (selectedShortCategory == 'All') return list;
-    return list
-        .where((v) =>
-            v.category.toLowerCase() == selectedShortCategory.toLowerCase())
-        .toList();
+    var list = allShorts;
+    if (selectedShortCategory != 'All') {
+      list = list
+          .where((v) =>
+              v.category.toLowerCase() == selectedShortCategory.toLowerCase())
+          .toList();
+    }
+    if (selectedLanguage != 'All') {
+      final langMatch = list
+          .where((v) =>
+              v.language.toLowerCase() == selectedLanguage.toLowerCase() ||
+              v.language.toLowerCase() == 'global')
+          .toList();
+      if (langMatch.isNotEmpty) {
+        list = langMatch;
+      }
+    }
+    return list;
   }
 
   Future<void> init() async {
@@ -66,6 +101,8 @@ class AppState extends ChangeNotifier {
     likedIds.addAll(prefs.getStringList(_likesKey) ?? const []);
     savedIds.addAll(prefs.getStringList(_savedKey) ?? const []);
     preferredQuality = prefs.getString(_qualityKey) ?? 'Auto';
+    selectedLanguage = prefs.getString(_languageKey) ?? 'All';
+    subtitlesEnabled = prefs.getBool(_subtitlesKey) ?? true;
 
     final cRaw = prefs.getString(_customShortsKey);
     if (cRaw != null) {
@@ -77,11 +114,48 @@ class AppState extends ChangeNotifier {
       } catch (_) {}
     }
 
+    // Receive Lock-Screen Notification & Home-Screen Widget button taps
+    _mediaChannel.setMethodCallHandler((call) async {
+      if (call.method == 'onMediaAction') {
+        final action = call.arguments?.toString() ?? '';
+        switch (action) {
+          case 'play_pause':
+            await togglePlayPause();
+            break;
+          case 'next':
+            await playNext();
+            break;
+          case 'prev':
+            await playPrevious();
+            break;
+          case 'stop':
+            await stopAudio();
+            break;
+        }
+      }
+    });
+
+    // Enable smooth background audio playback on Android
+    try {
+      await audioPlayer.setAudioContext(
+        AudioContext(
+          android: const AudioContextAndroid(
+            isSpeakerphoneOn: false,
+            stayAwake: true,
+            contentType: AndroidContentType.music,
+            usageType: AndroidUsageType.media,
+            audioFocus: AndroidAudioFocus.gain,
+          ),
+        ),
+      );
+    } catch (_) {}
+
     audioPlayer.onPlayerStateChanged.listen((state) {
       isPlaying = state == PlayerState.playing;
       if (state == PlayerState.playing || state == PlayerState.paused) {
         isAudioLoading = false;
       }
+      _syncNativeMediaControls();
       notifyListeners();
     });
     audioPlayer.onPositionChanged.listen((pos) {
@@ -90,6 +164,7 @@ class AppState extends ChangeNotifier {
     });
     audioPlayer.onDurationChanged.listen((dur) {
       audioDuration = dur;
+      _syncNativeMediaControls();
       notifyListeners();
     });
     audioPlayer.onPlayerComplete.listen((_) {
@@ -103,6 +178,22 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> _syncNativeMediaControls() async {
+    final song = currentSong;
+    if (song == null) return;
+    try {
+      await _mediaChannel.invokeMethod('updateMediaNotification', {
+        'title': song.title,
+        'artist': song.artist,
+        'isPlaying': isPlaying,
+        'durationMs': audioDuration.inMilliseconds > 0
+            ? audioDuration.inMilliseconds
+            : song.durationSeconds * 1000,
+        'positionMs': audioPosition.inMilliseconds,
+      });
+    } catch (_) {}
+  }
+
   void setTab(int index) {
     currentTab = index;
     notifyListeners();
@@ -111,6 +202,20 @@ class AppState extends ChangeNotifier {
   void setShortCategory(String cat) {
     selectedShortCategory = cat;
     notifyListeners();
+  }
+
+  Future<void> setSelectedLanguage(String language) async {
+    selectedLanguage = language;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_languageKey, language);
+  }
+
+  Future<void> toggleSubtitles() async {
+    subtitlesEnabled = !subtitlesEnabled;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_subtitlesKey, subtitlesEnabled);
   }
 
   Future<void> setPreferredQuality(String quality) async {
@@ -130,6 +235,7 @@ class AppState extends ChangeNotifier {
       extraShorts.insert(0, video);
     }
     selectedShortCategory = 'All';
+    selectedLanguage = 'All';
     pendingFocusVideo = video;
     currentTab = 0;
     notifyListeners();
@@ -162,6 +268,7 @@ class AppState extends ChangeNotifier {
       title: title.trim().isEmpty ? 'My Custom Short' : title.trim(),
       creator: '@you',
       category: category,
+      language: 'English',
       description: 'Added via direct watermark-free URL inside YO shorts.',
       videoUrl: url.trim(),
       thumbnailUrl: '',
@@ -215,6 +322,7 @@ class AppState extends ChangeNotifier {
     audioDuration = Duration(seconds: target.durationSeconds);
     isAudioLoading = true;
     notifyListeners();
+    _syncNativeMediaControls();
 
     try {
       await audioPlayer.stop();
@@ -227,6 +335,7 @@ class AppState extends ChangeNotifier {
       isAudioLoading = false;
       isPlaying = false;
       notifyListeners();
+      _syncNativeMediaControls();
     }
   }
 
@@ -237,6 +346,7 @@ class AppState extends ChangeNotifier {
     } else {
       await audioPlayer.resume();
     }
+    _syncNativeMediaControls();
   }
 
   Future<void> pauseAudioIfPlaying() async {
@@ -248,14 +358,14 @@ class AppState extends ChangeNotifier {
   Future<void> seekAudio(Duration position) async {
     await audioPlayer.seek(position);
     audioPosition = position;
+    _syncNativeMediaControls();
     notifyListeners();
   }
 
   Future<void> playNext() async {
     if (queue.isEmpty) return;
     if (isShuffle && queue.length > 1) {
-      final rnd = Random();
-      final idx = rnd.nextInt(queue.length);
+      final idx = Random().nextInt(queue.length);
       await playSong(queue[idx], newQueue: queue);
       return;
     }
@@ -291,6 +401,9 @@ class AppState extends ChangeNotifier {
     isPlaying = false;
     isAudioLoading = false;
     audioPosition = Duration.zero;
+    try {
+      await _mediaChannel.invokeMethod('stopMediaNotification');
+    } catch (_) {}
     notifyListeners();
   }
 

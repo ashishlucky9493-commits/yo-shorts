@@ -8,7 +8,7 @@ class ApiService {
     BaseOptions(
       connectTimeout: const Duration(seconds: 10),
       receiveTimeout: const Duration(seconds: 14),
-      headers: const {'User-Agent': 'YOShortsApp/1.1 (Android)'},
+      headers: const {'User-Agent': 'YOShortsApp/1.2 (Android)'},
     ),
   );
 
@@ -39,19 +39,35 @@ class ApiService {
     };
   }
 
-  /// Searches Internet Archive for legal public-domain & CC short videos
-  /// and resolves all available MP4 quality tiers up to 1080p.
+  String _languageQueryClause(String language) {
+    return switch (language) {
+      'Hindi' => 'AND (language:hin OR title:hindi OR subject:hindi)',
+      'Telugu' => 'AND (language:tel OR title:telugu OR subject:telugu)',
+      'Tamil' => 'AND (language:tam OR title:tamil OR subject:tamil)',
+      'Spanish' => 'AND (language:spa OR title:spanish OR subject:spanish)',
+      'Japanese' => 'AND (language:jpn OR title:japanese OR subject:japanese)',
+      'English' => 'AND (language:eng OR subject:"short film")',
+      _ => '',
+    };
+  }
+
+  /// Searches Internet Archive for legal public-domain & CC short videos,
+  /// resolves all MP4 quality tiers up to 1080p, AND extracts `.srt`/`.vtt` subtitles.
   Future<List<ShortVideo>> searchShorts({
     required String query,
     String category = 'Entertainment',
+    String language = 'All',
     int rows = 12,
     int page = 1,
   }) async {
     try {
       final cleanQ = query.trim();
-      final iaQuery = cleanQ.isEmpty
-          ? 'mediatype:movies AND (subject:"short film" OR subject:"comedy" OR subject:"animation") AND format:"MPEG4"'
-          : 'mediatype:movies AND ($cleanQ) AND format:"MPEG4"';
+      final langClause = _languageQueryClause(language);
+      final baseQ = cleanQ.isEmpty
+          ? '(subject:"short film" OR subject:"comedy" OR subject:"animation")'
+          : '($cleanQ)';
+      final iaQuery =
+          'mediatype:movies AND $baseQ $langClause AND format:"MPEG4"';
 
       final resp = await _dio.get(
         'https://archive.org/advancedsearch.php',
@@ -83,11 +99,20 @@ class ApiService {
 
           final byLabel = <String, VideoQualityOption>{};
           int len = 0;
+          String subtitleUrl = '';
 
           for (final f in files) {
             final fm = f as Map<String, dynamic>;
             final name = (fm['name'] ?? '').toString();
-            if (!name.toLowerCase().endsWith('.mp4')) continue;
+            final lower = name.toLowerCase();
+
+            if (subtitleUrl.isEmpty &&
+                (lower.endsWith('.srt') || lower.endsWith('.vtt'))) {
+              subtitleUrl =
+                  'https://archive.org/download/$id/${Uri.encodeComponent(name)}';
+            }
+
+            if (!lower.endsWith('.mp4')) continue;
             final sz = int.tryParse((fm['size'] ?? '0').toString()) ?? 0;
             if (sz < 400000 || sz > 350000000) continue;
 
@@ -117,7 +142,6 @@ class ApiService {
 
           final qualities = byLabel.values.toList()
             ..sort((a, b) => b.height.compareTo(a.height));
-          // Pick a balanced default (720p/480p/lowest) for instant startup
           final defaultQ = qualities.firstWhere(
             (q) => q.height <= 720,
             orElse: () => qualities.last,
@@ -147,12 +171,14 @@ class ApiService {
             creator:
                 '@${creator.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '_').replaceAll(RegExp(r'^_|_$'), '')}',
             category: category == 'All' ? 'Entertainment' : category,
+            language: language == 'All' ? 'Global' : language,
             description: cleanDesc.isEmpty
-                ? 'Public-domain / Creative Commons clip from Internet Archive. Clean stream with no watermark.'
+                ? 'Open Archive clip with clean playback & zero watermark.'
                 : (cleanDesc.length > 160
                     ? '${cleanDesc.substring(0, 160)}…'
                     : cleanDesc),
             videoUrl: defaultQ.url,
+            subtitleUrl: subtitleUrl,
             qualities: qualities,
             thumbnailUrl: 'https://archive.org/services/img/$id',
             license: 'Open • Up to ${qualities.first.label}',
@@ -176,16 +202,40 @@ class ApiService {
     }
   }
 
+  /// Unified search across Audius full songs, Internet Archive CC MP3s, and iTunes 30s hits.
+  Future<List<SongTrack>> searchAllSongs(String query) async {
+    final results = await Future.wait([
+      searchAudiusFullSongs(query, limit: 14),
+      searchFreeFullSongs(query, rows: 6),
+      searchItunesSongs(query, limit: 12),
+    ]);
+    final merged = <SongTrack>[];
+    final seen = <String>{};
+    // Put full downloadable songs first, then full streams, then 30s chart previews
+    final all = [...results[0], ...results[1], ...results[2]];
+    all.sort((a, b) {
+      int rank(SongTrack t) {
+        if (!t.isPreview && t.canDownload) return 0;
+        if (!t.isPreview) return 1;
+        return 2;
+      }
+      return rank(a).compareTo(rank(b));
+    });
+    for (final t in all) {
+      final key = '${t.title.toLowerCase()}_${t.artist.toLowerCase()}';
+      if (seen.add(key)) merged.add(t);
+    }
+    return merged;
+  }
+
   /// Searches Audius for real FULL-LENGTH (2–6+ min) songs with artwork & instant MP3 streaming.
-  /// Respects each artist's `is_downloadable` flag for offline saving.
   Future<List<SongTrack>> searchAudiusFullSongs(
     String query, {
     int limit = 20,
   }) async {
     try {
       final term = query.trim();
-      final isTrending =
-          term.isEmpty || term.toLowerCase() == 'trending';
+      final isTrending = term.isEmpty || term.toLowerCase() == 'trending';
       final resp = isTrending
           ? await _dio.get(
               'https://api.audius.co/v1/tracks/trending',

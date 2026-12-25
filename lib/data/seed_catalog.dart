@@ -11,6 +11,8 @@ class SeedCatalog {
           'High-octane martial-arts spy combat inside a vintage barbershop! Crisp 1080p open-cinema stunt choreography — zero watermark.',
       videoUrl:
           'https://archive.org/download/agent-327-operation-barbershop/Agent%20327%20Operation%20Barbershop.ia.mp4',
+      subtitleUrl:
+          'https://archive.org/download/agent-327-operation-barbershop/Agent%20327%20Operation%20Barbershop.srt',
       qualities: [
         VideoQualityOption(
           label: '1080p',
@@ -417,6 +419,16 @@ class SeedCatalog {
     'Stunts',
   ];
 
+  static const List<String> videoLanguages = [
+    'All',
+    'English',
+    'Hindi',
+    'Telugu',
+    'Tamil',
+    'Spanish',
+    'Japanese',
+  ];
+
   static const List<String> videoQualityPresets = [
     'Auto',
     '1080p',
@@ -427,6 +439,9 @@ class SeedCatalog {
 
   static const List<String> musicMoods = [
     'Trending',
+    'Hindi',
+    'Telugu',
+    'Tamil',
     'Bollywood',
     'Action',
     'Hip-Hop',

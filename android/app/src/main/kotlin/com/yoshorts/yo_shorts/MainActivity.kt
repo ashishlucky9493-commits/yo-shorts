@@ -1,6 +1,7 @@
 package com.yoshorts.yo_shorts
 
 import android.content.ContentValues
+import android.content.Intent
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
@@ -12,12 +13,22 @@ import java.io.FileInputStream
 
 class MainActivity : FlutterActivity() {
     private val CHANNEL = "com.yoshorts.app/media"
+    private var methodChannel: MethodChannel? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL)
-            .setMethodCallHandler { call, result ->
-                if (call.method == "exportToGallery") {
+        val channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL)
+        methodChannel = channel
+
+        YoMusicService.mediaActionHandler = { action ->
+            runOnUiThread {
+                channel.invokeMethod("onMediaAction", action)
+            }
+        }
+
+        channel.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "exportToGallery" -> {
                     val filePath = call.argument<String>("path")
                     val fileName = call.argument<String>("fileName")
                     val mimeType = call.argument<String>("mimeType") ?: "application/octet-stream"
@@ -43,10 +54,52 @@ class MainActivity : FlutterActivity() {
                             runOnUiThread { result.error("EXPORT_FAILED", e.message, null) }
                         }
                     }.start()
-                } else {
-                    result.notImplemented()
                 }
+                "updateMediaNotification" -> {
+                    val title = call.argument<String>("title") ?: "YO shorts Music"
+                    val artist = call.argument<String>("artist") ?: "Background Player"
+                    val isPlaying = call.argument<Boolean>("isPlaying") ?: false
+                    val durationMs = (call.argument<Number>("durationMs") ?: 0).toLong()
+                    val positionMs = (call.argument<Number>("positionMs") ?: 0).toLong()
+
+                    val intent = Intent(this, YoMusicService::class.java).apply {
+                        action = YoMusicService.ACTION_UPDATE
+                        putExtra("title", title)
+                        putExtra("artist", artist)
+                        putExtra("isPlaying", isPlaying)
+                        putExtra("durationMs", durationMs)
+                        putExtra("positionMs", positionMs)
+                    }
+                    try {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                            startForegroundService(intent)
+                        } else {
+                            startService(intent)
+                        }
+                        result.success(true)
+                    } catch (e: Exception) {
+                        YoMusicWidgetProvider.updateAll(this, title, artist, isPlaying)
+                        result.success(false)
+                    }
+                }
+                "stopMediaNotification" -> {
+                    val intent = Intent(this, YoMusicService::class.java).apply {
+                        action = YoMusicService.ACTION_CLEAR
+                    }
+                    try {
+                        startService(intent)
+                    } catch (_: Exception) {}
+                    YoMusicWidgetProvider.updateAll(this, "YO shorts Music", "Tap to play songs", false)
+                    result.success(true)
+                }
+                else -> result.notImplemented()
             }
+        }
+    }
+
+    override fun onDestroy() {
+        YoMusicService.mediaActionHandler = null
+        super.onDestroy()
     }
 
     private fun saveViaMediaStore(src: File, fileName: String, mimeType: String, isVideo: Boolean): String {

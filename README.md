@@ -1,14 +1,15 @@
 # YO shorts
 
-Short Action, Fighting, Comedy & Entertainment Videos (`9:16`, up to `1080p`) + Full-Length Online Music Android App (built with Flutter).
+Short Action, Fighting, Comedy & Entertainment Videos (full-screen `9:16`, up to `1080p`, multi-language, `CC` subtitles) + Full-Length Background Music Android App with Lock-Screen Controls & Home-Screen Widget.
 
-## Download Latest APK (v1.1.1 — Android 7.0 to 16)
+## Download Latest APK (v1.2.0 — Android 7.0 to 16)
 
-- **Direct Download**: [YO-shorts-v1.1.1.apk](https://github.com/ashishlucky9493-commits/yo-shorts/raw/main/YO-shorts-v1.1.1.apk) (`54.3 MB`)
+- **Direct Download**: [YO-shorts-v1.2.0.apk](https://github.com/ashishlucky9493-commits/yo-shorts/raw/main/YO-shorts-v1.2.0.apk) (`54.5 MB`)
 
-### What's New in v1.1.1
-- **True `9:16` Vertical Shorts Ratio**: Every video renders inside a crisp `9:16` vertical frame (`BoxFit.cover` by default) with a one-tap **`9:16` / `Fit`** toggle on the action rail
-- **Video Quality up to `1080p` + Quality Adjuster for All Videos**: Switch between `1080p`, `720p`, `480p`, `360p`, and `Auto` live while keeping playback position, set a global default preset, and pick MP4 quality when downloading
-- **Search Bar Inside Shorts**: Search directly from the top of the **Shorts** tab (`fighting`, `superhero`, `action`, `comedy`, `stunts`, etc.)
-- **New `Fighting` Category**: Features legal, watermark-free open-cinema fight/action shorts (*Agent 327*, *Sintel*, *Tears of Steel*) and classic public-domain superhero battle shorts (*Mechanical Monsters*, *Electric Earthquake*)
-- **Full-Length Music Search**: Default **Full Songs** mode searches real **2–6+ minute** tracks via the open **Audius** catalog (with downloads enabled wherever the artist allows), alongside **Free MP3** (Internet Archive CC full MP3s) and **30s Hits** (Apple iTunes commercial chart previews)
+### What's New in v1.2.0
+- **Full Edge-to-Edge `9:16` Shorts Playback**: Videos now fill the entire vertical screen with zero black bars (like YouTube Shorts), plus a one-tap **`9:16` / `Fit`** toggle on the action rail
+- **Fresh Clips on Every Launch**: Feed automatically shuffles on every app open and fetches a fresh random page from the open catalog; tap the **Shuffle** icon anytime for a new mix
+- **Multi-Language Shorts Filter**: Pick `All`, `English`, `Hindi`, `Telugu`, `Tamil`, `Spanish`, or `Japanese` right from the **Shorts** top bar
+- **Subtitles (`CC`) Toggle**: Enable/disable live synced `.srt`/`.vtt` captions with one tap on the Shorts rail (automatically extracts attached subtitle files from Internet Archive, including *Agent 327*)
+- **Unified Music Search + Easy Downloads**: Default **All Songs** tab searches **Audius** (full-length tracks), **Internet Archive** (free full CC MP3s), and **iTunes** (30s chart hits) simultaneously — full downloadable MP3s appear first! Added `Hindi`, `Telugu`, and `Tamil` quick chips
+- **Background Music, Lock-Screen Controls & Home-Screen Widget**: Native Android `ForegroundService` (`mediaPlayback`) + `MediaSession` lock-screen notification (`Prev` / `Play-Pause` / `Next` / `Close`) + resizable **YO shorts Music** home-screen widget

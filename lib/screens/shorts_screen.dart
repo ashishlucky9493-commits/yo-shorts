@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:video_player/video_player.dart';
@@ -6,6 +7,7 @@ import '../data/seed_catalog.dart';
 import '../models/media_models.dart';
 import '../services/api_service.dart';
 import '../services/app_state.dart';
+import '../services/subtitle_service.dart';
 import '../theme.dart';
 
 class ShortsScreen extends StatefulWidget {
@@ -27,19 +29,28 @@ class ShortsScreen extends StatefulWidget {
 class _ShortsScreenState extends State<ShortsScreen> {
   final PageController _pageController = PageController();
   final TextEditingController _searchCtrl = TextEditingController();
+  final SubtitleService _subtitleService = SubtitleService();
+
   int _activeIndex = 0;
   bool _isLoadingMore = false;
   bool _searchOpen = false;
   bool _isSearching = false;
   String _searchQuery = '';
   List<ShortVideo> _searchResults = [];
-  int _archivePage = 1;
+  late int _archivePage;
   String _lastCategory = 'All';
+  String _lastLanguage = 'All';
 
   @override
   void initState() {
     super.initState();
+    _archivePage = 1 + Random().nextInt(3); // Fresh random clips every launch!
+    _lastLanguage = widget.state.selectedLanguage;
     widget.state.addListener(_onStateChanged);
+    // Warm up fresh clips in the background right on app open
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _loadMoreFromArchive(silent: true);
+    });
   }
 
   @override
@@ -75,13 +86,36 @@ class _ShortsScreenState extends State<ShortsScreen> {
       return;
     }
 
-    if (_lastCategory != widget.state.selectedShortCategory) {
+    if (_lastCategory != widget.state.selectedShortCategory ||
+        _lastLanguage != widget.state.selectedLanguage) {
+      final langChanged = _lastLanguage != widget.state.selectedLanguage;
       _lastCategory = widget.state.selectedShortCategory;
+      _lastLanguage = widget.state.selectedLanguage;
       _activeIndex = 0;
       if (_pageController.hasClients) {
         _pageController.jumpToPage(0);
       }
+      if (langChanged) {
+        _archivePage = 1 + Random().nextInt(2);
+        _loadMoreFromArchive();
+      }
     }
+  }
+
+  Future<void> _shuffleFreshFeed() async {
+    _archivePage = 1 + Random().nextInt(5);
+    widget.state.reshuffleFeed();
+    setState(() => _activeIndex = 0);
+    if (_pageController.hasClients) {
+      _pageController.jumpToPage(0);
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Loaded a fresh mix of Shorts!'),
+        duration: Duration(seconds: 2),
+      ),
+    );
+    await _loadMoreFromArchive();
   }
 
   Future<void> _runShortsSearch(String query) async {
@@ -104,12 +138,14 @@ class _ShortsScreenState extends State<ShortsScreen> {
         .where((v) =>
             v.title.toLowerCase().contains(lower) ||
             v.description.toLowerCase().contains(lower) ||
-            v.category.toLowerCase().contains(lower))
+            v.category.toLowerCase().contains(lower) ||
+            v.language.toLowerCase().contains(lower))
         .toList();
 
     final remoteMatches = await widget.api.searchShorts(
       query: q,
       category: 'Action',
+      language: widget.state.selectedLanguage,
       rows: 10,
       page: 1,
     );
@@ -132,10 +168,11 @@ class _ShortsScreenState extends State<ShortsScreen> {
     }
   }
 
-  Future<void> _loadMoreFromArchive() async {
+  Future<void> _loadMoreFromArchive({bool silent = false}) async {
     if (_isLoadingMore || _searchQuery.isNotEmpty) return;
-    setState(() => _isLoadingMore = true);
+    if (!silent) setState(() => _isLoadingMore = true);
     final cat = widget.state.selectedShortCategory;
+    final lang = widget.state.selectedLanguage;
     final query = switch (cat) {
       'Action' => 'action OR chase OR sci-fi short',
       'Fighting' => '"martial arts" OR "fight" OR "superhero" OR sword fight',
@@ -146,12 +183,64 @@ class _ShortsScreenState extends State<ShortsScreen> {
     final fetched = await widget.api.searchShorts(
       query: query,
       category: cat == 'All' ? 'Entertainment' : cat,
+      language: lang,
       rows: 8,
       page: _archivePage,
     );
     _archivePage++;
+    fetched.shuffle(Random());
     widget.state.appendDiscoveredShorts(fetched);
-    if (mounted) setState(() => _isLoadingMore = false);
+    if (mounted && !silent) setState(() => _isLoadingMore = false);
+  }
+
+  void _showLanguageSheet() {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: YoColors.surfaceElevated,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 26),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Select Video Language',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+            ),
+            const SizedBox(height: 6),
+            const Text(
+              'Loads fresh clips matching your chosen language from the open catalog.',
+              style: TextStyle(fontSize: 12, color: YoColors.textSecondary),
+            ),
+            const SizedBox(height: 14),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: SeedCatalog.videoLanguages.map((lang) {
+                final selected = widget.state.selectedLanguage == lang;
+                return ChoiceChip(
+                  label: Text(
+                    lang,
+                    style: TextStyle(
+                      fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                    ),
+                  ),
+                  selected: selected,
+                  selectedColor: YoColors.primary,
+                  onSelected: (_) {
+                    Navigator.pop(ctx);
+                    widget.state.setSelectedLanguage(lang);
+                  },
+                );
+              }).toList(),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   @override
@@ -192,24 +281,13 @@ class _ShortsScreenState extends State<ShortsScreen> {
                   Text(
                     _searchQuery.isNotEmpty
                         ? 'No free clips found for "$_searchQuery"'
-                        : 'No clips in this category yet',
+                        : 'Loading fresh ${widget.state.selectedLanguage} clips…',
                     textAlign: TextAlign.center,
                     style: const TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
-                  if (_searchQuery.isNotEmpty) ...[
-                    const SizedBox(height: 8),
-                    const Text(
-                      'Note: Copyrighted commercial movie clips (like Spider-Man or Avengers) are not hosted here. Try "superhero", "fighting", "martial arts", or "comedy"!',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        color: YoColors.textSecondary,
-                      ),
-                    ),
-                  ],
                   const SizedBox(height: 14),
                   FilledButton.icon(
                     onPressed: _searchQuery.isNotEmpty
@@ -224,12 +302,12 @@ class _ShortsScreenState extends State<ShortsScreen> {
                     icon: Icon(
                       _searchQuery.isNotEmpty
                           ? Icons.clear_rounded
-                          : Icons.explore_rounded,
+                          : Icons.refresh_rounded,
                     ),
                     label: Text(
                       _searchQuery.isNotEmpty
                           ? 'Back to Feed'
-                          : 'Load Free Clips',
+                          : 'Load Clips',
                     ),
                   ),
                 ],
@@ -249,19 +327,21 @@ class _ShortsScreenState extends State<ShortsScreen> {
             },
             itemBuilder: (_, idx) {
               return _ShortVideoTile(
-                key: ValueKey('${videos[idx].id}_${widget.state.preferredQuality}'),
+                key: ValueKey(
+                    '${videos[idx].id}_${widget.state.preferredQuality}_${widget.state.shuffleEpoch}'),
                 video: videos[idx],
                 state: widget.state,
+                subtitleService: _subtitleService,
                 shouldPlay: widget.isVisible && idx == _activeIndex,
               );
             },
           ),
 
-        // Floating top bar with YO shorts branding, search bar & category pills
+        // Floating top bar with brand, Language, Shuffle, Search, Mute & categories
         SafeArea(
           bottom: false,
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(14, 10, 14, 0),
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -270,7 +350,7 @@ class _ShortsScreenState extends State<ShortsScreen> {
                   Container(
                     height: 44,
                     decoration: BoxDecoration(
-                      color: Colors.black.withValues(alpha: 0.78),
+                      color: Colors.black.withValues(alpha: 0.8),
                       borderRadius: BorderRadius.circular(24),
                       border: Border.all(color: YoColors.primary, width: 1.4),
                     ),
@@ -301,7 +381,7 @@ class _ShortsScreenState extends State<ShortsScreen> {
                               fontSize: 13.5,
                             ),
                             decoration: const InputDecoration(
-                              hintText: 'Search fighting, action, comedy…',
+                              hintText: 'Search fighting, hindi, telugu, comedy…',
                               hintStyle: TextStyle(color: Colors.white54),
                               border: InputBorder.none,
                               enabledBorder: InputBorder.none,
@@ -331,21 +411,21 @@ class _ShortsScreenState extends State<ShortsScreen> {
                   Row(
                     children: [
                       ClipRRect(
-                        borderRadius: BorderRadius.circular(10),
+                        borderRadius: BorderRadius.circular(9),
                         child: Image.asset(
                           'assets/images/app_icon.png',
-                          width: 30,
-                          height: 30,
+                          width: 28,
+                          height: 28,
                         ),
                       ),
-                      const SizedBox(width: 8),
+                      const SizedBox(width: 7),
                       ShaderMask(
                         shaderCallback: (bounds) =>
                             YoColors.brandGradient.createShader(bounds),
                         child: const Text(
                           'YO shorts',
                           style: TextStyle(
-                            fontSize: 20,
+                            fontSize: 19,
                             fontWeight: FontWeight.w900,
                             letterSpacing: -0.5,
                             color: Colors.white,
@@ -353,80 +433,72 @@ class _ShortsScreenState extends State<ShortsScreen> {
                         ),
                       ),
                       const Spacer(),
-                      if (_isLoadingMore)
-                        Container(
-                          margin: const EdgeInsets.only(right: 6),
+                      // Language picker pill
+                      GestureDetector(
+                        onTap: _showLanguageSheet,
+                        child: Container(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 10,
-                            vertical: 5,
+                            vertical: 6,
                           ),
                           decoration: BoxDecoration(
-                            color: Colors.black54,
-                            borderRadius: BorderRadius.circular(20),
+                            color: Colors.black.withValues(alpha: 0.55),
+                            borderRadius: BorderRadius.circular(18),
+                            border: Border.all(
+                              color: widget.state.selectedLanguage != 'All'
+                                  ? YoColors.secondary
+                                  : Colors.white24,
+                            ),
                           ),
-                          child: const Row(
+                          child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              SizedBox(
-                                width: 12,
-                                height: 12,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: YoColors.secondary,
+                              const Icon(
+                                Icons.translate_rounded,
+                                size: 15,
+                                color: Colors.white,
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                widget.state.selectedLanguage == 'All'
+                                    ? 'Lang'
+                                    : widget.state.selectedLanguage,
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
                                 ),
                               ),
-                              SizedBox(width: 6),
-                              Text('More…', style: TextStyle(fontSize: 11)),
                             ],
                           ),
                         ),
-                      // Search button inside Shorts
-                      GestureDetector(
-                        onTap: () => setState(() => _searchOpen = true),
-                        child: Container(
-                          padding: const EdgeInsets.all(8),
-                          decoration: BoxDecoration(
-                            color: Colors.black.withValues(alpha: 0.48),
-                            shape: BoxShape.circle,
-                            border: Border.all(color: Colors.white24),
-                          ),
-                          child: const Icon(
-                            Icons.search_rounded,
-                            size: 20,
-                            color: Colors.white,
-                          ),
-                        ),
                       ),
-                      const SizedBox(width: 8),
-                      // Mute button
-                      GestureDetector(
+                      const SizedBox(width: 6),
+                      _TopIconBtn(
+                        icon: Icons.shuffle_rounded,
+                        onTap: _shuffleFreshFeed,
+                      ),
+                      const SizedBox(width: 6),
+                      _TopIconBtn(
+                        icon: Icons.search_rounded,
+                        onTap: () => setState(() => _searchOpen = true),
+                      ),
+                      const SizedBox(width: 6),
+                      _TopIconBtn(
+                        icon: widget.state.isMuted
+                            ? Icons.volume_off_rounded
+                            : Icons.volume_up_rounded,
                         onTap: widget.state.toggleMute,
-                        child: Container(
-                          padding: const EdgeInsets.all(8),
-                          decoration: BoxDecoration(
-                            color: Colors.black.withValues(alpha: 0.48),
-                            shape: BoxShape.circle,
-                            border: Border.all(color: Colors.white24),
-                          ),
-                          child: Icon(
-                            widget.state.isMuted
-                                ? Icons.volume_off_rounded
-                                : Icons.volume_up_rounded,
-                            size: 20,
-                            color: Colors.white,
-                          ),
-                        ),
                       ),
                     ],
                   ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 9),
                 if (_searchQuery.isEmpty)
                   SizedBox(
-                    height: 34,
+                    height: 32,
                     child: ListView.separated(
                       scrollDirection: Axis.horizontal,
                       itemCount: SeedCatalog.shortCategories.length,
-                      separatorBuilder: (_, _) => const SizedBox(width: 8),
+                      separatorBuilder: (_, _) => const SizedBox(width: 7),
                       itemBuilder: (_, i) {
                         final cat = SeedCatalog.shortCategories[i];
                         final selected =
@@ -435,7 +507,7 @@ class _ShortsScreenState extends State<ShortsScreen> {
                           onTap: () => widget.state.setShortCategory(cat),
                           child: AnimatedContainer(
                             duration: const Duration(milliseconds: 200),
-                            padding: const EdgeInsets.symmetric(horizontal: 14),
+                            padding: const EdgeInsets.symmetric(horizontal: 13),
                             alignment: Alignment.center,
                             decoration: BoxDecoration(
                               gradient:
@@ -443,7 +515,7 @@ class _ShortsScreenState extends State<ShortsScreen> {
                               color: selected
                                   ? null
                                   : Colors.black.withValues(alpha: 0.48),
-                              borderRadius: BorderRadius.circular(20),
+                              borderRadius: BorderRadius.circular(18),
                               border: Border.all(
                                 color: selected
                                     ? Colors.transparent
@@ -453,7 +525,7 @@ class _ShortsScreenState extends State<ShortsScreen> {
                             child: Text(
                               cat,
                               style: TextStyle(
-                                fontSize: 12.5,
+                                fontSize: 12,
                                 fontWeight: selected
                                     ? FontWeight.w800
                                     : FontWeight.w600,
@@ -492,15 +564,40 @@ class _ShortsScreenState extends State<ShortsScreen> {
   }
 }
 
+class _TopIconBtn extends StatelessWidget {
+  final IconData icon;
+  final VoidCallback onTap;
+
+  const _TopIconBtn({required this.icon, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.all(7.5),
+        decoration: BoxDecoration(
+          color: Colors.black.withValues(alpha: 0.52),
+          shape: BoxShape.circle,
+          border: Border.all(color: Colors.white24),
+        ),
+        child: Icon(icon, size: 18, color: Colors.white),
+      ),
+    );
+  }
+}
+
 class _ShortVideoTile extends StatefulWidget {
   final ShortVideo video;
   final AppState state;
+  final SubtitleService subtitleService;
   final bool shouldPlay;
 
   const _ShortVideoTile({
     super.key,
     required this.video,
     required this.state,
+    required this.subtitleService,
     required this.shouldPlay,
   });
 
@@ -516,14 +613,26 @@ class _ShortVideoTileState extends State<_ShortVideoTile> {
   bool _userPaused = false;
   bool _showHeart = false;
   bool _showPauseIcon = false;
-  bool _fill9x16 = true;
+  bool _fillScreen = true; // True full-screen edge-to-edge 9:16 fill like YouTube Shorts!
+
+  List<SubtitleCue> _cues = const [];
+  String? _activeCaption;
 
   @override
   void initState() {
     super.initState();
     _activeQuality = widget.video.pickQuality(widget.state.preferredQuality);
-    widget.state.addListener(_syncVolume);
+    widget.state.addListener(_syncState);
     _initController();
+    _loadCaptions();
+  }
+
+  Future<void> _loadCaptions() async {
+    if (widget.video.subtitleUrl.isNotEmpty) {
+      final loaded =
+          await widget.subtitleService.loadSubtitles(widget.video.subtitleUrl);
+      if (mounted) setState(() => _cues = loaded);
+    }
   }
 
   @override
@@ -534,8 +643,24 @@ class _ShortVideoTileState extends State<_ShortVideoTile> {
     }
   }
 
-  void _syncVolume() {
+  void _syncState() {
     _controller?.setVolume(widget.state.isMuted ? 0 : 1);
+    if (mounted) setState(() {});
+  }
+
+  void _onVideoTick() {
+    final c = _controller;
+    if (c == null || !mounted || !widget.state.subtitlesEnabled) {
+      if (_activeCaption != null && mounted) {
+        setState(() => _activeCaption = null);
+      }
+      return;
+    }
+    if (_cues.isEmpty) return;
+    final cap = SubtitleService.activeCaption(_cues, c.value.position);
+    if (cap != _activeCaption) {
+      setState(() => _activeCaption = cap);
+    }
   }
 
   void _syncPlayback() {
@@ -551,6 +676,7 @@ class _ShortVideoTileState extends State<_ShortVideoTile> {
 
   Future<void> _initController({Duration? seekTo}) async {
     final old = _controller;
+    old?.removeListener(_onVideoTick);
     try {
       final local = widget.state.downloads.localVideo(widget.video.id);
       final VideoPlayerController c;
@@ -559,7 +685,7 @@ class _ShortVideoTileState extends State<_ShortVideoTile> {
       } else {
         c = VideoPlayerController.networkUrl(
           Uri.parse(_activeQuality.url),
-          httpHeaders: const {'User-Agent': 'YOShortsApp/1.1'},
+          httpHeaders: const {'User-Agent': 'YOShortsApp/1.2'},
         );
       }
 
@@ -571,6 +697,7 @@ class _ShortVideoTileState extends State<_ShortVideoTile> {
       }
       c.setLooping(true);
       c.setVolume(widget.state.isMuted ? 0 : 1);
+      c.addListener(_onVideoTick);
       if (seekTo != null && seekTo < c.value.duration) {
         await c.seekTo(seekTo);
       }
@@ -629,7 +756,7 @@ class _ShortVideoTileState extends State<_ShortVideoTile> {
             ),
             const SizedBox(height: 4),
             Text(
-              'Global preset: ${widget.state.preferredQuality} • Available up to ${widget.video.maxQualityLabel} for this clip',
+              'Default: ${widget.state.preferredQuality} • Up to ${widget.video.maxQualityLabel} for this clip',
               style: const TextStyle(
                 fontSize: 12,
                 color: YoColors.textSecondary,
@@ -658,7 +785,9 @@ class _ShortVideoTileState extends State<_ShortVideoTile> {
                   ),
                 ),
                 subtitle: Text(
-                  q.approxBytes > 0 ? formatBytes(q.approxBytes) : 'Adaptive stream',
+                  q.approxBytes > 0
+                      ? formatBytes(q.approxBytes)
+                      : 'Adaptive stream',
                   style: const TextStyle(fontSize: 12),
                 ),
                 trailing: selected
@@ -778,7 +907,8 @@ class _ShortVideoTileState extends State<_ShortVideoTile> {
 
   @override
   void dispose() {
-    widget.state.removeListener(_syncVolume);
+    widget.state.removeListener(_syncState);
+    _controller?.removeListener(_onVideoTick);
     _controller?.dispose();
     super.dispose();
   }
@@ -818,6 +948,7 @@ class _ShortVideoTileState extends State<_ShortVideoTile> {
         widget.state.downloads.isVideoDownloaded(widget.video.id);
     final isDownloading = widget.state.downloads.isDownloading(widget.video.id);
     final dlProgress = widget.state.downloads.progressFor(widget.video.id);
+    final ccOn = widget.state.subtitlesEnabled;
 
     return GestureDetector(
       onTap: _handleTap,
@@ -827,31 +958,31 @@ class _ShortVideoTileState extends State<_ShortVideoTile> {
         child: Stack(
           fit: StackFit.expand,
           children: [
+            // TRUE full-bleed edge-to-edge fill like YouTube Shorts (zero black bars!)
             if (_initialized && _controller != null)
-              Center(
-                child: AspectRatio(
-                  aspectRatio: 9 / 16,
-                  child: ClipRect(
-                    child: FittedBox(
-                      fit: _fill9x16 ? BoxFit.cover : BoxFit.contain,
-                      child: SizedBox(
-                        width: _controller!.value.size.width,
-                        height: _controller!.value.size.height,
-                        child: VideoPlayer(_controller!),
-                      ),
+              Positioned.fill(
+                child: ClipRect(
+                  child: FittedBox(
+                    fit: _fillScreen ? BoxFit.cover : BoxFit.contain,
+                    alignment: Alignment.center,
+                    child: SizedBox(
+                      width: _controller!.value.size.width > 0
+                          ? _controller!.value.size.width
+                          : 1080,
+                      height: _controller!.value.size.height > 0
+                          ? _controller!.value.size.height
+                          : 1920,
+                      child: VideoPlayer(_controller!),
                     ),
                   ),
                 ),
               )
             else if (widget.video.thumbnailUrl.isNotEmpty)
-              Center(
-                child: AspectRatio(
-                  aspectRatio: 9 / 16,
-                  child: Image.network(
-                    widget.video.thumbnailUrl,
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, _, _) => _bgFallback(),
-                  ),
+              Positioned.fill(
+                child: Image.network(
+                  widget.video.thumbnailUrl,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, _, _) => _bgFallback(),
                 ),
               )
             else
@@ -864,9 +995,9 @@ class _ShortVideoTileState extends State<_ShortVideoTile> {
                     Color(0x99000000),
                     Colors.transparent,
                     Colors.transparent,
-                    Color(0xDD000000),
+                    Color(0xE0000000),
                   ],
-                  stops: [0.0, 0.2, 0.55, 1.0],
+                  stops: [0.0, 0.22, 0.56, 1.0],
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
                 ),
@@ -977,31 +1108,88 @@ class _ShortVideoTileState extends State<_ShortVideoTile> {
                 ),
               ),
 
-            // Right-side action rail (includes Quality Adjust up to 1080p!)
+            // Live synced Subtitles (CC) overlay pill
+            if (ccOn && _activeCaption != null && _activeCaption!.isNotEmpty)
+              Positioned(
+                left: 20,
+                right: 78,
+                bottom: 152,
+                child: Center(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 7,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: 0.78),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: Colors.white12),
+                    ),
+                    child: Text(
+                      _activeCaption!,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w700,
+                        height: 1.25,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+
+            // Right-side action rail (CC, Quality, 9:16/Fit, Like, Save, Download, Share)
             Positioned(
-              right: 12,
-              bottom: 34,
+              right: 10,
+              bottom: 24,
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  // Quality selector button
+                  // Subtitles toggle button
+                  _RailButton(
+                    icon: ccOn
+                        ? Icons.closed_caption_rounded
+                        : Icons.closed_caption_off_rounded,
+                    color: ccOn ? YoColors.emerald : Colors.white70,
+                    label: ccOn
+                        ? (_cues.isNotEmpty ? 'CC ON' : 'CC')
+                        : 'CC OFF',
+                    onTap: () async {
+                      await widget.state.toggleSubtitles();
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              widget.state.subtitlesEnabled
+                                  ? (_cues.isNotEmpty
+                                      ? 'Subtitles enabled!'
+                                      : 'Subtitles enabled (no CC file attached to this clip)')
+                                  : 'Subtitles turned off',
+                            ),
+                            duration: const Duration(seconds: 2),
+                          ),
+                        );
+                      }
+                    },
+                  ),
+                  const SizedBox(height: 11),
                   _RailButton(
                     icon: Icons.tune_rounded,
                     color: YoColors.cyan,
                     label: isDownloaded ? 'Offline' : _activeQuality.label,
                     onTap: _showQualitySheet,
                   ),
-                  const SizedBox(height: 14),
-                  // 9:16 / Fit aspect toggle
+                  const SizedBox(height: 11),
                   _RailButton(
-                    icon: _fill9x16
+                    icon: _fillScreen
                         ? Icons.crop_portrait_rounded
                         : Icons.fit_screen_rounded,
                     color: Colors.white,
-                    label: _fill9x16 ? '9:16' : 'Fit',
-                    onTap: () => setState(() => _fill9x16 = !_fill9x16),
+                    label: _fillScreen ? '9:16' : 'Fit',
+                    onTap: () => setState(() => _fillScreen = !_fillScreen),
                   ),
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 11),
                   _RailButton(
                     icon: liked
                         ? Icons.favorite_rounded
@@ -1010,7 +1198,7 @@ class _ShortVideoTileState extends State<_ShortVideoTile> {
                     label: formatCount(widget.video.likes + (liked ? 1 : 0)),
                     onTap: () => widget.state.toggleLike(widget.video.id),
                   ),
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 11),
                   _RailButton(
                     icon: saved
                         ? Icons.bookmark_rounded
@@ -1019,7 +1207,7 @@ class _ShortVideoTileState extends State<_ShortVideoTile> {
                     label: saved ? 'Saved' : 'Save',
                     onTap: () => widget.state.toggleSave(widget.video.id),
                   ),
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 11),
                   GestureDetector(
                     onTap: () {
                       if (isDownloaded) {
@@ -1041,8 +1229,8 @@ class _ShortVideoTileState extends State<_ShortVideoTile> {
                     child: Column(
                       children: [
                         Container(
-                          width: 46,
-                          height: 46,
+                          width: 44,
+                          height: 44,
                           decoration: BoxDecoration(
                             color: isDownloaded
                                 ? YoColors.emerald.withValues(alpha: 0.25)
@@ -1067,7 +1255,7 @@ class _ShortVideoTileState extends State<_ShortVideoTile> {
                                     Text(
                                       '${(dlProgress * 100).round()}%',
                                       style: const TextStyle(
-                                        fontSize: 9.5,
+                                        fontSize: 9,
                                         fontWeight: FontWeight.w800,
                                       ),
                                     ),
@@ -1080,14 +1268,14 @@ class _ShortVideoTileState extends State<_ShortVideoTile> {
                                   color: isDownloaded
                                       ? YoColors.emerald
                                       : Colors.white,
-                                  size: 24,
+                                  size: 22,
                                 ),
                         ),
-                        const SizedBox(height: 4),
+                        const SizedBox(height: 3),
                         Text(
-                          isDownloaded ? 'Offline' : 'Save MP4',
+                          isDownloaded ? 'Offline' : 'Save',
                           style: const TextStyle(
-                            fontSize: 10.5,
+                            fontSize: 10,
                             fontWeight: FontWeight.w700,
                             color: Colors.white,
                             shadows: [Shadow(blurRadius: 6)],
@@ -1096,7 +1284,7 @@ class _ShortVideoTileState extends State<_ShortVideoTile> {
                       ],
                     ),
                   ),
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 11),
                   _RailButton(
                     icon: Icons.share_rounded,
                     color: Colors.white,
@@ -1117,18 +1305,20 @@ class _ShortVideoTileState extends State<_ShortVideoTile> {
             // Bottom-left metadata
             Positioned(
               left: 14,
-              right: 78,
-              bottom: 24,
+              right: 76,
+              bottom: 20,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Row(
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 4,
                     children: [
                       Container(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 9,
-                          vertical: 4,
+                          vertical: 3.5,
                         ),
                         decoration: BoxDecoration(
                           gradient: YoColors.brandGradient,
@@ -1137,17 +1327,16 @@ class _ShortVideoTileState extends State<_ShortVideoTile> {
                         child: Text(
                           widget.video.category.toUpperCase(),
                           style: const TextStyle(
-                            fontSize: 10,
+                            fontSize: 9.5,
                             fontWeight: FontWeight.w900,
-                            letterSpacing: 0.7,
+                            letterSpacing: 0.6,
                           ),
                         ),
                       ),
-                      const SizedBox(width: 6),
                       Container(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 8,
-                          vertical: 4,
+                          vertical: 3.5,
                         ),
                         decoration: BoxDecoration(
                           color: Colors.black54,
@@ -1157,7 +1346,7 @@ class _ShortVideoTileState extends State<_ShortVideoTile> {
                         child: Text(
                           isDownloaded
                               ? 'OFFLINE READY'
-                              : '${_activeQuality.label} • ${widget.video.license}',
+                              : '${widget.video.language} • ${_activeQuality.label}',
                           style: TextStyle(
                             fontSize: 9.5,
                             fontWeight: FontWeight.w700,
@@ -1169,37 +1358,37 @@ class _ShortVideoTileState extends State<_ShortVideoTile> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 7),
                   Text(
                     widget.video.creator,
                     style: const TextStyle(
-                      fontSize: 14,
+                      fontSize: 13.5,
                       fontWeight: FontWeight.w800,
                       color: Colors.white,
                       shadows: [Shadow(blurRadius: 8)],
                     ),
                   ),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: 3),
                   Text(
                     widget.video.title,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
-                      fontSize: 16.5,
+                      fontSize: 16,
                       fontWeight: FontWeight.w800,
                       color: Colors.white,
                       shadows: [Shadow(blurRadius: 8)],
                     ),
                   ),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: 3),
                   Text(
                     widget.video.description,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
-                      fontSize: 12.5,
+                      fontSize: 12,
                       color: Colors.white70,
-                      height: 1.3,
+                      height: 1.25,
                       shadows: [Shadow(blurRadius: 6)],
                     ),
                   ),
@@ -1269,19 +1458,19 @@ class _RailButton extends StatelessWidget {
       child: Column(
         children: [
           Container(
-            width: 46,
-            height: 46,
+            width: 44,
+            height: 44,
             decoration: BoxDecoration(
-              color: Colors.black.withValues(alpha: 0.42),
+              color: Colors.black.withValues(alpha: 0.44),
               shape: BoxShape.circle,
             ),
-            child: Icon(icon, color: color, size: 24),
+            child: Icon(icon, color: color, size: 22),
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 3),
           Text(
             label,
             style: const TextStyle(
-              fontSize: 10.5,
+              fontSize: 10,
               fontWeight: FontWeight.w700,
               color: Colors.white,
               shadows: [Shadow(blurRadius: 6)],

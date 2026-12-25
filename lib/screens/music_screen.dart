@@ -24,7 +24,7 @@ class _MusicScreenState extends State<MusicScreen> {
   final TextEditingController _searchCtrl = TextEditingController();
   List<SongTrack> _results = [];
   bool _loading = false;
-  // 0 = Full Songs (Audius 2-6+ min), 1 = Free CC MP3 (Archive.org), 2 = Chart Previews (iTunes 30s)
+  // 0 = All Sources (Unified: Full Songs + Free MP3 + Hits), 1 = Full Songs (Audius), 2 = Free MP3 (CC)
   int _sourceMode = 0;
   String _selectedMood = 'Trending';
   String _lastQuery = 'trending';
@@ -49,20 +49,20 @@ class _MusicScreenState extends State<MusicScreen> {
 
     List<SongTrack> tracks;
     if (_sourceMode == 0) {
-      tracks = await widget.api.searchAudiusFullSongs(query, limit: 25);
-      if (tracks.isEmpty) {
-        tracks = await widget.api.searchFreeFullSongs(query, rows: 10);
-      }
+      tracks = await widget.api.searchAllSongs(query);
       if (tracks.isEmpty) {
         tracks = SeedCatalog.featuredSongs;
       }
     } else if (_sourceMode == 1) {
-      tracks = await widget.api.searchFreeFullSongs(query, rows: 12);
+      tracks = await widget.api.searchAudiusFullSongs(query, limit: 25);
       if (tracks.isEmpty) {
         tracks = SeedCatalog.featuredSongs;
       }
     } else {
-      tracks = await widget.api.searchItunesSongs(query, limit: 25);
+      tracks = await widget.api.searchFreeFullSongs(query, rows: 12);
+      if (tracks.isEmpty) {
+        tracks = SeedCatalog.featuredSongs;
+      }
     }
 
     if (mounted) {
@@ -110,9 +110,9 @@ class _MusicScreenState extends State<MusicScreen> {
                       ),
                     ),
                     child: const Text(
-                      'FULL SONGS',
+                      'BG & LOCK SCREEN',
                       style: TextStyle(
-                        fontSize: 9.5,
+                        fontSize: 9,
                         fontWeight: FontWeight.w800,
                         color: YoColors.emerald,
                       ),
@@ -134,10 +134,10 @@ class _MusicScreenState extends State<MusicScreen> {
                     _runSearch(val.isEmpty ? 'trending' : val),
                 decoration: InputDecoration(
                   hintText: _sourceMode == 0
-                      ? 'Search full songs (Bollywood, Action, Pop, Rap)…'
+                      ? 'Search any song (Hindi, Telugu, English, Pop)…'
                       : (_sourceMode == 1
-                          ? 'Search free downloadable CC MP3 songs…'
-                          : 'Search commercial chart hits (30s preview)…'),
+                          ? 'Search full-length songs on Audius…'
+                          : 'Search free downloadable CC MP3 songs…'),
                   prefixIcon: const Icon(
                     Icons.search_rounded,
                     color: YoColors.textSecondary,
@@ -161,7 +161,7 @@ class _MusicScreenState extends State<MusicScreen> {
             ),
           ),
 
-          // Source mode selector: Full Songs / Free MP3 / 30s Chart Previews
+          // Source mode selector: All Songs / Audius Full / Free MP3
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -169,8 +169,8 @@ class _MusicScreenState extends State<MusicScreen> {
                 children: [
                   Expanded(
                     child: _ModeChip(
-                      label: 'Full Songs',
-                      icon: Icons.music_note_rounded,
+                      label: 'All Songs',
+                      icon: Icons.public_rounded,
                       selected: _sourceMode == 0,
                       onTap: () {
                         if (_sourceMode == 0) return;
@@ -186,15 +186,15 @@ class _MusicScreenState extends State<MusicScreen> {
                   const SizedBox(width: 8),
                   Expanded(
                     child: _ModeChip(
-                      label: 'Free MP3',
-                      icon: Icons.download_for_offline_rounded,
+                      label: 'Full Streams',
+                      icon: Icons.music_note_rounded,
                       selected: _sourceMode == 1,
                       onTap: () {
                         if (_sourceMode == 1) return;
                         setState(() => _sourceMode = 1);
                         _runSearch(
                           _searchCtrl.text.isEmpty
-                              ? 'electronic music'
+                              ? 'trending'
                               : _searchCtrl.text,
                         );
                       },
@@ -203,15 +203,15 @@ class _MusicScreenState extends State<MusicScreen> {
                   const SizedBox(width: 8),
                   Expanded(
                     child: _ModeChip(
-                      label: '30s Hits',
-                      icon: Icons.public_rounded,
+                      label: 'Free MP3',
+                      icon: Icons.download_for_offline_rounded,
                       selected: _sourceMode == 2,
                       onTap: () {
                         if (_sourceMode == 2) return;
                         setState(() => _sourceMode = 2);
                         _runSearch(
                           _searchCtrl.text.isEmpty
-                              ? 'top hits'
+                              ? 'instrumental'
                               : _searchCtrl.text,
                         );
                       },
@@ -222,16 +222,16 @@ class _MusicScreenState extends State<MusicScreen> {
             ),
           ),
 
-          // Small helpful note for commercial hits
+          // Small helpful note
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
               child: Text(
                 _sourceMode == 0
-                    ? 'Full-length (2–6+ min) songs via Audius open catalog. Download button is enabled whenever the artist allows offline saving.'
+                    ? 'Searching all open sources at once (full downloadable MP3s first). Background & lock-screen widget ready!'
                     : (_sourceMode == 1
-                        ? 'Full-length public-domain & Creative Commons MP3 songs ready for offline download.'
-                        : 'Commercial chart songs from Apple iTunes are legally limited to 30-second previews.'),
+                        ? 'Full-length (2–6+ min) songs via Audius open catalog. Downloads follow each artist’s permission.'
+                        : 'Full-length public-domain & Creative Commons MP3 songs for one-tap offline download.'),
                 style: const TextStyle(
                   fontSize: 11.2,
                   color: YoColors.textSecondary,
@@ -416,10 +416,10 @@ class _MusicScreenState extends State<MusicScreen> {
                   Expanded(
                     child: Text(
                       _sourceMode == 0
-                          ? 'Full-Length Song Results'
+                          ? 'All Song Results'
                           : (_sourceMode == 1
-                              ? 'Free CC MP3 Results'
-                              : 'Chart Previews (30s)'),
+                              ? 'Full-Length Streams'
+                              : 'Free CC MP3 Downloads'),
                       style: const TextStyle(
                         fontSize: 17,
                         fontWeight: FontWeight.w800,
