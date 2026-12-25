@@ -516,6 +516,7 @@ class _ShortVideoTileState extends State<_ShortVideoTile> {
   bool _userPaused = false;
   bool _showHeart = false;
   bool _showPauseIcon = false;
+  bool _fill9x16 = true;
 
   @override
   void initState() {
@@ -827,21 +828,31 @@ class _ShortVideoTileState extends State<_ShortVideoTile> {
           fit: StackFit.expand,
           children: [
             if (_initialized && _controller != null)
-              FittedBox(
-                fit: _controller!.value.aspectRatio > 1.0
-                    ? BoxFit.contain
-                    : BoxFit.cover,
-                child: SizedBox(
-                  width: _controller!.value.size.width,
-                  height: _controller!.value.size.height,
-                  child: VideoPlayer(_controller!),
+              Center(
+                child: AspectRatio(
+                  aspectRatio: 9 / 16,
+                  child: ClipRect(
+                    child: FittedBox(
+                      fit: _fill9x16 ? BoxFit.cover : BoxFit.contain,
+                      child: SizedBox(
+                        width: _controller!.value.size.width,
+                        height: _controller!.value.size.height,
+                        child: VideoPlayer(_controller!),
+                      ),
+                    ),
+                  ),
                 ),
               )
             else if (widget.video.thumbnailUrl.isNotEmpty)
-              Image.network(
-                widget.video.thumbnailUrl,
-                fit: BoxFit.cover,
-                errorBuilder: (_, _, _) => _bgFallback(),
+              Center(
+                child: AspectRatio(
+                  aspectRatio: 9 / 16,
+                  child: Image.network(
+                    widget.video.thumbnailUrl,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, _, _) => _bgFallback(),
+                  ),
+                ),
               )
             else
               _bgFallback(),
@@ -979,6 +990,16 @@ class _ShortVideoTileState extends State<_ShortVideoTile> {
                     color: YoColors.cyan,
                     label: isDownloaded ? 'Offline' : _activeQuality.label,
                     onTap: _showQualitySheet,
+                  ),
+                  const SizedBox(height: 14),
+                  // 9:16 / Fit aspect toggle
+                  _RailButton(
+                    icon: _fill9x16
+                        ? Icons.crop_portrait_rounded
+                        : Icons.fit_screen_rounded,
+                    color: Colors.white,
+                    label: _fill9x16 ? '9:16' : 'Fit',
+                    onTap: () => setState(() => _fill9x16 = !_fill9x16),
                   ),
                   const SizedBox(height: 14),
                   _RailButton(
